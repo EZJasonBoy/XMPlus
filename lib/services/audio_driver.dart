@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:audio_session/audio_session.dart';
+import 'package:device_info_plus/device_info_plus.dart';
 import 'package:media_kit/media_kit.dart';
 
 import 'app_log.dart';
@@ -38,11 +39,12 @@ abstract class AudioDriver {
   Future<void> open(
     Uri localUri, {
     required int epoch,
+    bool retainFocus = false,
     double startPosition = 0,
   });
   Future<AudioPlayResult> play();
-  Future<void> pause();
-  Future<void> stop();
+  Future<void> pause({bool retainFocus = false});
+  Future<void> stop({bool retainFocus = false});
   Future<void> seek(double seconds);
   Future<void> setRate(double rate);
   Future<void> setVolume(double volume);
@@ -86,6 +88,8 @@ class MediaKitAudioDriver implements AudioDriver {
   bool _opening = false;
   bool _closed = false;
   AudioSession? _session;
+  bool _retainFocusOnPause = false;
+  bool _focusInterrupted = false;
   Future<void> _commands = Future<void>.value();
   late final _closeSteps = CloseSequence([
     () async {
@@ -377,6 +381,10 @@ class MediaKitAudioDriver implements AudioDriver {
     if (_session case final session?) return session;
     final session = await AudioSession.instance;
     await session.configure(const AudioSessionConfiguration.speech());
+    // Android 15+ can reject a new focus request while the app is in the
+    // background. A user pause may keep an existing grant until playback ends.
+    _retainFocusOnPause =
+        (await DeviceInfoPlugin().androidInfo).version.sdkInt >= 35;
     if (_closed) return session;
     _session = session;
     _subscriptions.addAll([
@@ -405,6 +413,8 @@ class MediaKitAudioDriver implements AudioDriver {
     );
 
     if (_closed) return;
+    _focusInterrupted =
+        event.begin && event.type != AudioInterruptionType.unknown;
     if (event.type == AudioInterruptionType.unknown) _playRequested = false;
     if (event.begin) {
       final resume =
@@ -438,11 +448,13 @@ class MediaKitAudioDriver implements AudioDriver {
     }
   }
 
-  Future<void> _releaseFocus() async {
+  Future<void> _releaseFocus({bool retainFocus = false}) async {
     AppLog.instance.trace(
       "lib/services/audio_driver.dart::MediaKitAudioDriver._releaseFocus",
     );
 
+    if (retainFocus && _retainFocusOnPause) return;
+    _focusInterrupted = false;
     await _session?.setActive(false);
   }
 
@@ -456,17 +468,19 @@ class MediaKitAudioDriver implements AudioDriver {
     if (Platform.isAndroid) {
       final session = await _audioSession();
       if (!_canPlay(intent)) return AudioPlayResult.cancelled;
-      final granted = await session.setActive(true);
-      if (!granted) {
+      // audio_session reuses an existing native request, including while a
+      // call has temporarily taken its focus. Wait for gain in that case.
+      final interrupted = _focusInterrupted;
+      if (interrupted || !await session.setActive(true)) {
         // audio_session caches even a denied request until it is abandoned.
         final current = _canPlay(intent);
         if (current) _cancelResume();
-        await _pause();
+        await _pause(retainFocus: interrupted);
         if (!current) return AudioPlayResult.cancelled;
         AppLog.instance.write(
           AppLogLevel.warning,
           'audio',
-          'Audio focus denied',
+          interrupted ? 'Audio focus interrupted' : 'Audio focus denied',
           data: {'epoch': _epoch},
         );
         return AudioPlayResult.focusDenied;
@@ -481,16 +495,18 @@ class MediaKitAudioDriver implements AudioDriver {
     return AudioPlayResult.started;
   }
 
-  Future<void> _pause() async {
+  Future<void> _pause({bool retainFocus = false}) async {
     AppLog.instance.trace(
       "lib/services/audio_driver.dart::MediaKitAudioDriver._pause",
     );
 
+    var paused = false;
     try {
       await _player?.pause();
       _emit();
+      paused = true;
     } finally {
-      await _releaseFocus();
+      await _releaseFocus(retainFocus: paused && retainFocus);
     }
   }
 
@@ -498,6 +514,7 @@ class MediaKitAudioDriver implements AudioDriver {
   Future<void> open(
     Uri localUri, {
     required int epoch,
+    bool retainFocus = false,
     double startPosition = 0,
   }) async {
     AppLog.instance.trace(
@@ -521,7 +538,7 @@ class MediaKitAudioDriver implements AudioDriver {
         try {
           final player = _player ?? _create();
           await player.stop();
-          await _releaseFocus();
+          await _releaseFocus(retainFocus: retainFocus);
           _epoch = epoch;
           if (localUri.scheme == 'http') {
             // The local cache owns upstream timeouts/retries. mpv's default
@@ -575,17 +592,22 @@ class MediaKitAudioDriver implements AudioDriver {
   }
 
   @override
-  Future<void> pause() {
+  Future<void> pause({bool retainFocus = false}) {
     AppLog.instance.trace(
       "lib/services/audio_driver.dart::MediaKitAudioDriver.pause",
     );
 
     _cancelResume();
-    return _run(_pause, operation: 'pause');
+    return _run(() {
+      AppLog.instance.trace(
+        "lib/services/audio_driver.dart::MediaKitAudioDriver.pause.closure#1",
+      );
+      return _pause(retainFocus: retainFocus);
+    }, operation: 'pause');
   }
 
   @override
-  Future<void> stop() {
+  Future<void> stop({bool retainFocus = false}) {
     AppLog.instance.trace(
       "lib/services/audio_driver.dart::MediaKitAudioDriver.stop",
     );
@@ -596,11 +618,13 @@ class MediaKitAudioDriver implements AudioDriver {
         "lib/services/audio_driver.dart::MediaKitAudioDriver.stop.closure#1",
       );
 
+      var stopped = false;
       try {
         await _player?.stop();
         _emit();
+        stopped = true;
       } finally {
-        await _releaseFocus();
+        await _releaseFocus(retainFocus: stopped && retainFocus);
       }
     }, operation: 'stop');
   }

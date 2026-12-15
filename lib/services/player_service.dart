@@ -2002,6 +2002,7 @@ class PlayerService {
     ({double position, int updatedAt, bool fromCloud})? historyProgress,
     bool manualReplay = false,
     bool startPlaying = true,
+    bool resuming = false,
     String? localTaskId,
     DownloadBatch? confirmedDownload,
     bool allowDownloadConfirmation = true,
@@ -2022,6 +2023,7 @@ class PlayerService {
         historyProgress: historyProgress,
         manualReplay: manualReplay || selectedStart != null,
         startPlaying: startPlaying,
+        resuming: resuming,
         localTaskId: localTaskId,
         confirmedDownload: confirmedDownload,
         allowDownloadConfirmation: allowDownloadConfirmation,
@@ -2043,6 +2045,8 @@ class PlayerService {
     } finally {
       _loading = false;
       _notify();
+      // Admission can fail or be cancelled after detaching the old source.
+      if (resuming && _source == null) await _driver.pause();
     }
   }
 
@@ -2052,6 +2056,7 @@ class PlayerService {
     ({double position, int updatedAt, bool fromCloud})? historyProgress,
     bool manualReplay = false,
     bool startPlaying = true,
+    required bool resuming,
     String? localTaskId,
     DownloadBatch? confirmedDownload,
     bool allowDownloadConfirmation = true,
@@ -2069,7 +2074,7 @@ class PlayerService {
             downloads.task(previousTaskId).track.id == track.id
         ? previousTaskId
         : null;
-    await _stopSource(localTarget: track);
+    await _stopSource(localTarget: track, retainFocus: resuming);
     if (request != _request) return;
     // The queue has committed; a failed admission must not attach the previous
     // episode's position or observations to this newly selected track.
@@ -2177,7 +2182,12 @@ class PlayerService {
       _pendingResumeSource = resumeSource;
       rate = settings.speed;
       volume = settings.outputVolume;
-      await _driver.open(source.uri, epoch: epoch, startPosition: position);
+      await _driver.open(
+        source.uri,
+        epoch: epoch,
+        startPosition: position,
+        retainFocus: resuming,
+      );
       await _driver.setRate(rate);
       await _driver.setVolume(volume);
       if (position > 0) {
@@ -2691,17 +2701,17 @@ class PlayerService {
         AppLog.instance.trace(
           "lib/services/player_service.dart::PlayerService.pause.closure#1.closure#1",
         );
-        return _pause();
+        return _pause(userInitiated: true);
       });
     });
   }
 
-  Future<void> _pause({bool sleep = false}) async {
+  Future<void> _pause({bool sleep = false, bool userInitiated = false}) async {
     AppLog.instance.trace(
       "lib/services/player_service.dart::PlayerService._pause",
     );
 
-    await _driver.pause();
+    await _driver.pause(retainFocus: userInitiated);
     _setPlaying(false);
     await ledger.observe(playing: false, buffering: buffering, speed: rate);
     await _saveProgress(terminal: true);
@@ -2774,6 +2784,7 @@ class PlayerService {
             request,
             resumePosition: saved,
             manualReplay: _manualChapterPosition,
+            resuming: true,
           );
           return;
         }
@@ -4318,7 +4329,9 @@ class PlayerService {
     }
     if (task.state == DownloadState.paused ||
         task.state == DownloadState.failed) {
-      await _driver.pause();
+      await _driver.pause(
+        retainFocus: _manualPaused && task.state == DownloadState.paused,
+      );
       _setPlaying(false);
       await ledger.observe(playing: false, buffering: buffering, speed: rate);
       await _saveProgress(terminal: true);
@@ -4340,6 +4353,7 @@ class PlayerService {
 
   Future<void> _stopSource({
     bool preserveUnknown = false,
+    bool retainFocus = false,
     Track? localTarget,
   }) async {
     AppLog.instance.trace(
@@ -4347,7 +4361,7 @@ class PlayerService {
     );
 
     _endSeekPosition = null;
-    await _driver.pause();
+    await _driver.pause(retainFocus: retainFocus);
     _setPlaying(false);
     if (preserveUnknown ||
         (ledger.needsRestart &&
@@ -4375,7 +4389,7 @@ class PlayerService {
         await _saveProgress(terminal: true, sync: false);
       }
     }
-    await _driver.stop();
+    await _driver.stop(retainFocus: retainFocus);
     if (_source != null) {
       AppLog.instance.write(
         AppLogLevel.info,
