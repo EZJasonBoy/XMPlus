@@ -21,6 +21,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../storage/app_storage.dart';
 import 'android_platform.dart';
 import 'app_log.dart';
+import 'error_reporting.dart';
 import 'http_log_attempt.dart';
 import 'network_retry.dart';
 
@@ -215,6 +216,7 @@ class UpdateService extends ChangeNotifier {
     if (adapter != null) _http.httpClientAdapter = adapter;
   }
 
+  static const dialogRoute = '/dialog/update';
   final AppStorage storage;
   // No account interceptors, cookies or credentials on artifact requests.
   final Dio _http = Dio(
@@ -500,12 +502,50 @@ class UpdateService extends ChangeNotifier {
         : now + const Duration(minutes: 15).inMilliseconds;
   }
 
+  Future<UpdateRelease> _websiteLatest() async {
+    AppLog.instance.trace(
+      'lib/services/update_service.dart::UpdateService._websiteLatest',
+    );
+    const timeout = Duration(seconds: 6);
+    final response = await _http.get<String>(
+      'https://xmplus.vivian-ancestor.cv/releases.json',
+      options: Options(
+        responseType: ResponseType.plain,
+        headers: const {'Cache-Control': 'no-cache'},
+        connectTimeout: timeout,
+        receiveTimeout: timeout,
+      ),
+      cancelToken: _cancel,
+    );
+    final stable = _jsonObject(response.data)['stable'];
+    if (stable is! Map<String, dynamic>) {
+      throw const FormatException('官网缺少正式版信息');
+    }
+    final release = UpdateRelease.fromJson(stable);
+    if (release._assets.isEmpty) {
+      throw const FormatException('官网缺少发布文件');
+    }
+    return release;
+  }
+
   Future<UpdateRelease?> _latest() async {
     AppLog.instance.trace(
       'lib/services/update_service.dart::UpdateService._latest',
     );
     final selected = source;
     if (selected == UpdateSource.xin) return _xinLatest();
+    if (selected == UpdateSource.automatic) {
+      try {
+        return await _websiteLatest();
+      } on Exception catch (failure, stack) {
+        if (_disposed ||
+            failure is DioException && CancelToken.isCancel(failure)) {
+          rethrow;
+        }
+        _localFailure('Reading website release index failed', failure, stack);
+      }
+    }
+    // A GitHub cooldown must not block the independent website request.
     final retryAt = _githubRetryAt ?? _preferences['githubRetryAt'];
     if (retryAt is int && retryAt > DateTime.now().millisecondsSinceEpoch) {
       throw const _GitHubDeferred();
@@ -923,6 +963,7 @@ class UpdateService extends ChangeNotifier {
           return;
         final action = await showDialog<_UpdateAction>(
           context: context,
+          routeSettings: const RouteSettings(name: dialogRoute),
           builder: (dialogContext) {
             AppLog.instance.trace(
               'lib/services/update_service.dart::UpdateService.check.closure#1.closure#1',
@@ -946,46 +987,54 @@ class UpdateService extends ChangeNotifier {
                         release.notes.isEmpty ? '此版本未提供更新说明。' : release.notes,
                       ),
                       const SizedBox(height: 8),
-                      TextButton(
-                        onPressed: () {
-                          AppLog.instance.trace(
-                            'lib/services/update_service.dart::UpdateService.check.closure#1.closure#1.closure#1',
-                          );
-                          Navigator.pop(dialogContext, _UpdateAction.page);
-                        },
-                        child: const Text('查看官方发布页'),
+                      LocalOnlyInteraction(
+                        child: TextButton(
+                          onPressed: () {
+                            AppLog.instance.trace(
+                              'lib/services/update_service.dart::UpdateService.check.closure#1.closure#1.closure#1',
+                            );
+                            Navigator.pop(dialogContext, _UpdateAction.page);
+                          },
+                          child: const Text('查看官方发布页'),
+                        ),
                       ),
                     ],
                   ),
                 ),
               ),
               actions: [
-                TextButton(
-                  onPressed: () {
-                    AppLog.instance.trace(
-                      'lib/services/update_service.dart::UpdateService.check.closure#1.closure#1.closure#2',
-                    );
-                    Navigator.pop(dialogContext, _UpdateAction.ignore);
-                  },
-                  child: const Text('忽略此版本'),
+                LocalOnlyInteraction(
+                  child: TextButton(
+                    onPressed: () {
+                      AppLog.instance.trace(
+                        'lib/services/update_service.dart::UpdateService.check.closure#1.closure#1.closure#2',
+                      );
+                      Navigator.pop(dialogContext, _UpdateAction.ignore);
+                    },
+                    child: const Text('忽略此版本'),
+                  ),
                 ),
-                TextButton(
-                  onPressed: () {
-                    AppLog.instance.trace(
-                      'lib/services/update_service.dart::UpdateService.check.closure#1.closure#1.closure#3',
-                    );
-                    Navigator.pop(dialogContext);
-                  },
-                  child: const Text('稍后'),
+                LocalOnlyInteraction(
+                  child: TextButton(
+                    onPressed: () {
+                      AppLog.instance.trace(
+                        'lib/services/update_service.dart::UpdateService.check.closure#1.closure#1.closure#3',
+                      );
+                      Navigator.pop(dialogContext);
+                    },
+                    child: const Text('稍后'),
+                  ),
                 ),
-                FilledButton(
-                  onPressed: () {
-                    AppLog.instance.trace(
-                      'lib/services/update_service.dart::UpdateService.check.closure#1.closure#1.closure#4',
-                    );
-                    Navigator.pop(dialogContext, _UpdateAction.download);
-                  },
-                  child: const Text('下载更新'),
+                LocalOnlyInteraction(
+                  child: FilledButton(
+                    onPressed: () {
+                      AppLog.instance.trace(
+                        'lib/services/update_service.dart::UpdateService.check.closure#1.closure#1.closure#4',
+                      );
+                      Navigator.pop(dialogContext, _UpdateAction.download);
+                    },
+                    child: const Text('下载更新'),
+                  ),
                 ),
               ],
             );
@@ -1030,7 +1079,7 @@ class UpdateService extends ChangeNotifier {
         checking = false;
         _changed();
       }
-    });
+    }, localOnly: true);
   }
 
   static void _toast(BuildContext context, String text) {

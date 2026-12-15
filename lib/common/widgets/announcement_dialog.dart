@@ -7,6 +7,7 @@ import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../services/app_log.dart';
+import '../../services/error_reporting.dart';
 
 class AnnouncementDialog extends StatefulWidget {
   const AnnouncementDialog({
@@ -243,9 +244,11 @@ class _AnnouncementDialogState extends State<AnnouncementDialog>
               AppLog.instance.trace(
                 'lib/common/widgets/announcement_dialog.dart::_AnnouncementDialogState.build.closure#1',
               );
-              return FilledButton(
-                onPressed: seconds > 0 ? null : _confirm,
-                child: Text(seconds > 0 ? '$action（$seconds 秒）' : action),
+              return LocalOnlyInteraction(
+                child: FilledButton(
+                  onPressed: seconds > 0 ? null : _confirm,
+                  child: Text(seconds > 0 ? '$action（$seconds 秒）' : action),
+                ),
               );
             },
           ),

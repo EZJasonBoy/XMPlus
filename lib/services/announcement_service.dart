@@ -108,60 +108,68 @@ class AnnouncementService {
     ),
   );
 
-  Future<List<Announcement>> fetch(Future<String?> installedVersion) async {
+  Future<List<Announcement>> fetch(Future<String?> installedVersion) {
     AppLog.instance.trace(
       'lib/services/announcement_service.dart::AnnouncementService.fetch',
     );
-    final cancel = CancelToken();
-    final timeout = Timer(const Duration(seconds: 6), cancel.cancel);
-    try {
-      final response = await _http.get<String>(_url, cancelToken: cancel);
-      final feed = jsonDecode(response.data ?? '');
-      if (feed is! List) throw const FormatException();
-      if (feed.isEmpty) return const [];
-      final version = await installedVersion;
-      final read = (storage.state['settings'] as Map)[_readKey];
-      return Announcement.pending(feed, version, {
-        if (read is List) ...read.whereType<String>(),
-      });
-    } on Exception catch (error) {
-      AppLog.instance.write(
-        AppLogLevel.warning,
-        'announcements',
-        '公告获取失败 (${error.runtimeType})',
-        localOnly: true,
+    return AppLog.instance.runWithErrorScope(() async {
+      AppLog.instance.trace(
+        'lib/services/announcement_service.dart::AnnouncementService.fetch.closure#1',
       );
-      return const [];
-    } finally {
-      timeout.cancel();
-    }
+      final cancel = CancelToken();
+      final timeout = Timer(const Duration(seconds: 6), cancel.cancel);
+      try {
+        final response = await _http.get<String>(_url, cancelToken: cancel);
+        final feed = jsonDecode(response.data ?? '');
+        if (feed is! List) throw const FormatException();
+        if (feed.isEmpty) return const <Announcement>[];
+        final version = await installedVersion;
+        final read = (storage.state['settings'] as Map)[_readKey];
+        return Announcement.pending(feed, version, {
+          if (read is List) ...read.whereType<String>(),
+        });
+      } on Exception catch (error) {
+        AppLog.instance.write(
+          AppLogLevel.warning,
+          'announcements',
+          '公告获取失败 (${error.runtimeType})',
+        );
+        return const <Announcement>[];
+      } finally {
+        timeout.cancel();
+      }
+    }, localOnly: true);
   }
 
-  Future<void> acknowledge(Announcement announcement) async {
+  Future<void> acknowledge(Announcement announcement) {
     AppLog.instance.trace(
       'lib/services/announcement_service.dart::AnnouncementService.acknowledge',
     );
-    if (!announcement.once) return;
-    try {
-      await storage.transaction((state) {
-        AppLog.instance.trace(
-          'lib/services/announcement_service.dart::AnnouncementService.acknowledge.closure#1',
-        );
-        final settings = state['settings'] as Map;
-        final read = settings[_readKey];
-        settings[_readKey] = <String>[
-          if (read is List) ...read.whereType<String>(),
-          announcement.id,
-        ];
-      });
-    } on StorageException catch (error) {
-      AppLog.instance.write(
-        AppLogLevel.warning,
-        'announcements',
-        '公告已读状态保存失败 (${error.code})',
-        localOnly: true,
+    return AppLog.instance.runWithErrorScope(() async {
+      AppLog.instance.trace(
+        'lib/services/announcement_service.dart::AnnouncementService.acknowledge.closure#1',
       );
-    }
+      if (!announcement.once) return;
+      try {
+        await storage.transaction((state) {
+          AppLog.instance.trace(
+            'lib/services/announcement_service.dart::AnnouncementService.acknowledge.closure#1.closure#1',
+          );
+          final settings = state['settings'] as Map;
+          final read = settings[_readKey];
+          settings[_readKey] = <String>[
+            if (read is List) ...read.whereType<String>(),
+            announcement.id,
+          ];
+        });
+      } on StorageException catch (error) {
+        AppLog.instance.write(
+          AppLogLevel.warning,
+          'announcements',
+          '公告已读状态保存失败 (${error.code})',
+        );
+      }
+    }, localOnly: true);
   }
 
   void dispose() {

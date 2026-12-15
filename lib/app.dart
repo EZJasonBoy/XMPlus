@@ -51,7 +51,10 @@ class _MyAppState extends State<MyApp> with WindowListener {
   final _shellIndex = ValueNotifier<int>(0);
   final _playerRoutes = _PlayerRouteObserver();
   final _promptRoutes = LogUploadPromptObserver();
-  final _sentryRoutes = SentryNavigatorObserver();
+  static const _announcementRoute = '/dialog/announcement';
+  final _sentryRoutes = SentryNavigatorObserver(
+    ignoreRoutes: const [_announcementRoute, UpdateService.dialogRoute],
+  );
   late final _updates = UpdateService(widget.runtime.storage);
   late final _announcements = AnnouncementService(widget.runtime.storage);
   late final AppLifecycleListener _lifecycle;
@@ -172,7 +175,7 @@ class _MyAppState extends State<MyApp> with WindowListener {
     final confirmed = await navigator.push(
       DialogRoute<bool>(
         context: navigator.context,
-        settings: const RouteSettings(name: '/dialog/announcement'),
+        settings: const RouteSettings(name: _announcementRoute),
         barrierDismissible: false,
         builder: (_) {
           AppLog.instance.trace(
