@@ -649,8 +649,8 @@ class _MyAppState extends State<MyApp> with WindowListener {
         excluding: blocked,
         child: ExcludeSemantics(
           excluding: blocked,
-          child: AbsorbPointer(
-            absorbing: blocked,
+          child: IgnorePointer(
+            ignoring: blocked,
             child: PlayerPanel(
               key: _playerReturnTarget,
               runtime: widget.runtime,
@@ -707,8 +707,8 @@ class _MyAppState extends State<MyApp> with WindowListener {
                     excluding: blocked,
                     child: ExcludeSemantics(
                       excluding: blocked,
-                      child: AbsorbPointer(
-                        absorbing: blocked,
+                      child: IgnorePointer(
+                        ignoring: blocked,
                         child: ValueListenableBuilder<int>(
                           valueListenable: _shellIndex,
                           builder: (context, index, _) {
