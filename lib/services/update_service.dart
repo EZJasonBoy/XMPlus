@@ -22,6 +22,7 @@ import '../storage/app_storage.dart';
 import 'android_platform.dart';
 import 'app_log.dart';
 import 'http_log_attempt.dart';
+import 'network_retry.dart';
 
 enum UpdateSource { automatic, github, xin }
 
@@ -202,6 +203,10 @@ class _UpdateDownload {
 
 enum _UpdateAction { ignore, download, page }
 
+class _GitHubDeferred implements Exception {
+  const _GitHubDeferred();
+}
+
 class UpdateService extends ChangeNotifier {
   UpdateService(this.storage, {HttpClientAdapter? adapter}) {
     AppLog.instance.trace(
@@ -227,6 +232,7 @@ class UpdateService extends ChangeNotifier {
   String? message;
   String? error;
   bool _disposed = false;
+  int? _githubRetryAt;
 
   Map get _preferences {
     AppLog.instance.trace(
@@ -374,8 +380,7 @@ class UpdateService extends ChangeNotifier {
         localOnly: true,
       );
       return _jsonObject(response.data);
-    } on DioException catch (failure, stack) {
-      _localFailure('GitHub update request failed', failure, stack);
+    } on DioException catch (failure) {
       if (failure.response?.statusCode == 404 && tag == null) return null;
       rethrow;
     }
@@ -423,7 +428,9 @@ class UpdateService extends ChangeNotifier {
       );
       return _jsonObject(response.data);
     } catch (failure, stack) {
-      _localFailure('Xin $endpoint request failed', failure, stack);
+      if (token != _cancel) {
+        _localFailure('Xin $endpoint request failed', failure, stack);
+      }
       rethrow;
     }
   }
@@ -456,16 +463,49 @@ class UpdateService extends ChangeNotifier {
     );
   }
 
+  static int _githubRetryDeadline(Headers headers) {
+    AppLog.instance.trace(
+      'lib/services/update_service.dart::UpdateService._githubRetryDeadline',
+    );
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final delay = serverRetryAfter(
+      headers[HttpHeaders.retryAfterHeader]?.firstOrNull,
+    );
+    var deadline = now + (delay?.inMilliseconds ?? 0);
+    if (headers['x-ratelimit-remaining']?.firstOrNull == '0') {
+      final reset = int.tryParse(
+        headers['x-ratelimit-reset']?.firstOrNull ?? '',
+      );
+      if (reset != null && reset > deadline ~/ 1000 && reset <= 8640000000000) {
+        deadline = reset * 1000;
+      }
+    }
+    return deadline > now
+        ? deadline
+        : now + const Duration(minutes: 15).inMilliseconds;
+  }
+
   Future<UpdateRelease?> _latest() async {
     AppLog.instance.trace(
       'lib/services/update_service.dart::UpdateService._latest',
     );
     final selected = source;
     if (selected == UpdateSource.xin) return _xinLatest();
+    final retryAt = _githubRetryAt ?? _preferences['githubRetryAt'];
+    if (retryAt is int && retryAt > DateTime.now().millisecondsSinceEpoch) {
+      throw const _GitHubDeferred();
+    }
     try {
       final data = await _githubRelease();
       return data == null ? null : UpdateRelease.fromJson(data);
     } on DioException catch (failure) {
+      final response = failure.response;
+      if (response != null &&
+          (response.statusCode == 403 || response.statusCode == 429)) {
+        _githubRetryAt = _githubRetryDeadline(response.headers);
+        if (!_disposed) await _save({'githubRetryAt': _githubRetryAt});
+        throw const _GitHubDeferred();
+      }
       // Only failure to establish a connection triggers the automatic fallback.
       // HTTP failures, TLS errors and response timeouts stay on the chosen source.
       if (selected != UpdateSource.automatic ||
@@ -961,6 +1001,8 @@ class UpdateService extends ChangeNotifier {
             },
           );
         }
+      } on _GitHubDeferred {
+        if (manual) message = 'GitHub 暂不可用，请稍后重试或切换更新源';
       } catch (failure, stack) {
         if (!_disposed)
           _localFailure('Checking for updates failed', failure, stack);
