@@ -18,6 +18,7 @@ import 'xmly_crypto.dart';
 class XmlyClient {
   static final Map<String, _BalanceChanges> _balanceChanges = {};
   static final _readPolicyKey = Object();
+  static final _paidAuthorizationKey = Object();
   static const mobile = 'https://mobile.ximalaya.com';
   static const cachedAlbumOrigin = 'https://mobwsa.ximalaya.com';
   static const searchOrigin = 'https://www.ximalaya.com';
@@ -889,12 +890,14 @@ class XmlyClient {
               '该内容已下架',
               definitive: true,
             );
-          if (['5', '403', '726'].contains(code))
-            throw const XmlyException(
-              'permission_denied',
-              '未获得本次请求的完整权限，请检查账号、听时和版权限制',
+          if (['5', '403', '726'].contains(code)) {
+            final paidContent = Zone.current[_paidAuthorizationKey] == true;
+            throw XmlyException(
+              paidContent ? 'paid_content' : 'permission_denied',
+              paidContent ? '付费内容，不可播放' : '未获得本次请求的完整权限，请检查账号、听时和版权限制',
               definitive: true,
             );
+          }
           // The history page offers an inline retry for this refusal.
           historyRefused =
               method == 'GET' &&
@@ -935,6 +938,7 @@ class XmlyClient {
                   const {
                     'login_required',
                     'login_expired',
+                    'paid_content',
                     'permission_denied',
                     'content_removed',
                     'rate_limited',
@@ -1829,9 +1833,22 @@ class XmlyClient {
       return (value is String || value is num) && '$value' == expected;
     }
 
+    final paidContent =
+        (Zone.current[_paidAuthorizationKey] == true ||
+            (metadata['isPaid'] ?? metadata['is_paid']) == true) &&
+        (error.code == 'preview_only' ||
+            error.code == 'permission_denied' &&
+                ((stage == 'is_authorized' &&
+                        metadata['isAuthorized'] == false) ||
+                    (const {'ret', 'api_ret'}.contains(stage) &&
+                        const {
+                          '5',
+                          '403',
+                          '726',
+                        }.contains('${metadata['ret']}'))));
     final failure = XmlyException(
-      error.code,
-      error.message,
+      paidContent ? 'paid_content' : error.code,
+      paidContent ? '付费内容，不可播放' : error.message,
       retryAfter: error.retryAfter,
       definitive: error.definitive,
       fingerprint: error.fingerprint,
@@ -2422,6 +2439,7 @@ class XmlyClient {
     }
     var info = await _info(number);
     _matchingId(info, number);
+    final officiallyPaid = (info['isPaid'] ?? info['is_paid']) == true;
     Quota? reward;
     if ((info['isPaid'] ?? info['is_paid']) != false &&
         info['isAuthorized'] != true) {
@@ -2433,16 +2451,25 @@ class XmlyClient {
           '听时不足，请前往官方 App 获取听时',
           definitive: true,
         );
-      info = await _info(number, reward);
+      info = await runZoned(() {
+        AppLog.instance.trace(
+          'lib/api/xmly_client.dart::XmlyClient._resolveOnce.closure#1',
+        );
+        return _info(number, reward);
+      }, zoneValues: {_paidAuthorizationKey: officiallyPaid});
       _matchingId(info, number);
     }
+    final track = _withCatalogueMetadata(Track.fromApi(info));
     if (info['isPreview'] == true || info['isTrial'] == true)
-      throw const XmlyException(
-        'preview_only',
-        '仅获得试听音频，不能下载完整声音',
+      throw XmlyException(
+        officiallyPaid || track.isPaid == true
+            ? 'paid_content'
+            : 'preview_only',
+        officiallyPaid || track.isPaid == true
+            ? '付费内容，不可播放'
+            : '仅获得试听音频，不能下载完整声音',
         definitive: true,
       );
-    final track = _withCatalogueMetadata(Track.fromApi(info));
     final candidates = <String, Uri>{};
     void add(String type, Object? value, {bool encrypted = false}) {
       AppLog.instance.trace(
@@ -2491,24 +2518,39 @@ class XmlyClient {
     if (candidates.isEmpty &&
         accountAvailable &&
         (info['isPaid'] ?? info['is_paid']) != false) {
-      final metadata = await request(
-        'GET',
-        paidOrigin,
-        '/mobile/track/pay/$number/ts-${DateTime.now().millisecondsSinceEpoch}',
-        query: {'device': 'android'},
-      );
-      final paid = paidAudio(
-        metadata,
-        trackId: number,
-        albumId: track.albumId,
-        uid: _requireAccount().uid,
+      // Classify known paid refusals before the request's logging boundary.
+      final paid = await runZoned(
+        () async {
+          AppLog.instance.trace(
+            'lib/api/xmly_client.dart::XmlyClient._resolveOnce.closure#2',
+          );
+          final metadata = await request(
+            'GET',
+            paidOrigin,
+            '/mobile/track/pay/$number/ts-${DateTime.now().millisecondsSinceEpoch}',
+            query: {'device': 'android'},
+          );
+          return paidAudio(
+            metadata,
+            trackId: number,
+            albumId: track.albumId,
+            uid: _requireAccount().uid,
+          );
+        },
+        zoneValues: {
+          _paidAuthorizationKey: officiallyPaid || track.isPaid == true,
+        },
       );
       candidates[paid.quality] = paid.uri;
     }
     if (candidates.isEmpty)
-      throw const XmlyException(
-        'permission_denied',
-        '当前没有获得完整音频地址，请检查听时与版权权限',
+      throw XmlyException(
+        (officiallyPaid || track.isPaid == true) && track.isAuthorized == false
+            ? 'paid_content'
+            : 'permission_denied',
+        (officiallyPaid || track.isPaid == true) && track.isAuthorized == false
+            ? '付费内容，不可播放'
+            : '当前没有获得完整音频地址，请检查听时与版权权限',
         definitive: true,
       );
     final chosen =

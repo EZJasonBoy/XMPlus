@@ -539,6 +539,10 @@ class PlayerService {
             _recordFailure(failure, stack);
           }
           error = _message(failure);
+          if (failure is XmlyException && failure.code == 'paid_content') {
+            status = null;
+            buffering = false;
+          }
           // Recovery must not replace the fault that stopped playback.
           try {
             await _driver.pause();
@@ -557,6 +561,18 @@ class PlayerService {
       "lib/services/player_service.dart::PlayerService._recordFailure",
     );
 
+    if (failure is XmlyException && failure.code == 'paid_content') {
+      AppLog.instance.write(
+        AppLogLevel.warning,
+        'player',
+        '付费内容，不可播放',
+        data: {'trackId': current?.id, 'account': libraryIdentity},
+        error: failure,
+        stackTrace: stack,
+        localOnly: true,
+      );
+      return;
+    }
     final expected =
         failure is DownloadStopped ||
         failure is ArgumentError ||
@@ -607,6 +623,8 @@ class PlayerService {
 
     if (failure is XmlyException) {
       switch (failure.code) {
+        case 'paid_content':
+          return '付费内容，不可播放';
         case 'file_missing':
           return '音频文件已丢失，请重新下载';
         case 'usage_uncertain':
@@ -2013,6 +2031,15 @@ class PlayerService {
         _restoredTrackId = null;
         _restoredPosition = null;
       }
+    } on XmlyException catch (failure, stack) {
+      if (failure.code != 'paid_content') rethrow;
+      if (request != _request || _closed) return;
+      _recordFailure(failure, stack);
+      error = _message(failure);
+      status = null;
+      buffering = false;
+      _setPlaying(false);
+      _actual = false;
     } finally {
       _loading = false;
       _notify();
@@ -2544,6 +2571,13 @@ class PlayerService {
       }
       downloads.prioritize(task.id);
       if (!task.active) {
+        if (task.needsConfirmation && task.errorCode == 'paid_content') {
+          throw const XmlyException(
+            'paid_content',
+            '付费内容，不可播放',
+            definitive: true,
+          );
+        }
         await downloads.resume(
           task.id,
           isActive: () {
@@ -2563,6 +2597,14 @@ class PlayerService {
           await pipeline.releaseTask(retained!);
           retained = null;
           return source;
+        }
+        if (latest.state == DownloadState.failed &&
+            latest.errorCode == 'paid_content') {
+          throw const XmlyException(
+            'paid_content',
+            '付费内容，不可播放',
+            definitive: true,
+          );
         }
         if (!latest.active)
           throw const XmlyException('download_stopped', '下载尚未就绪，请检查任务');
