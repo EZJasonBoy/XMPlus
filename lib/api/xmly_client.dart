@@ -27,6 +27,7 @@ class XmlyClient {
   static const welfare = 'https://m.ximalaya.com';
   static const paidOrigin = 'https://mpaywsa.ximalaya.com';
   static const _albumTracksPath = '/mobile/v1/album/track/v2';
+  static const _historyQueryPath = '/nyx/v1/history/query/android';
   static const _maxResponse = 2 * 1024 * 1024;
   static const _qualities = ['m4a_128', 'm4a_64', 'mp3_64', 'mp3_32', 'm4a_24'];
   static const _maxUrlCacheFile = 16 * 1024 * 1024;
@@ -180,7 +181,7 @@ class XmlyClient {
     AppLog.instance.trace("lib/api/xmly_client.dart::XmlyClient._endpoint");
 
     if (origin == cachedAlbumOrigin)
-      return method == 'GET' && path == '/nyx/v1/history/query/android';
+      return method == 'GET' && path == _historyQueryPath;
     if (origin == paidOrigin)
       return method == 'GET' &&
           RegExp(r'^/mobile/track/pay/[1-9][0-9]{0,18}/ts-[0-9]+$')
@@ -728,6 +729,7 @@ class XmlyClient {
     };
     final bytes = BytesBuilder(copy: false);
     diagnostic.responseBytes = bytes.toBytes;
+    var historyRefused = false;
     try {
       diagnostic.started();
       final response = await _dio.fetch<ResponseBody>(options);
@@ -893,6 +895,12 @@ class XmlyClient {
               '未获得本次请求的完整权限，请检查账号、听时和版权限制',
               definitive: true,
             );
+          // The history page offers an inline retry for this refusal.
+          historyRefused =
+              method == 'GET' &&
+              origin == cachedAlbumOrigin &&
+              path == _historyQueryPath &&
+              (payload['ret'] == -1 || payload['ret'] == '-1');
           throw const XmlyException('rejected', '喜马拉雅拒绝了请求', definitive: true);
         } on XmlyException catch (error, stack) {
           if (origin != paidOrigin ||
@@ -922,6 +930,7 @@ class XmlyClient {
           error,
           stack,
           promptUser:
+              !historyRefused &&
               !(error is XmlyException &&
                   const {
                     'login_required',
