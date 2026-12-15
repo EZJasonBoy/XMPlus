@@ -122,21 +122,21 @@ class UpdateRelease {
       "lib/services/update_service.dart::UpdateRelease.isNewerThan",
     );
 
-    final current = parseVersion(currentVersion);
-    // SemVer build metadata is not an upgrade, even though pub_semver orders it.
-    Version precedence(Version value) {
-      AppLog.instance.trace(
-        "lib/services/update_service.dart::UpdateRelease.isNewerThan.precedence",
-      );
-      return Version(
-        value.major,
-        value.minor,
-        value.patch,
-        pre: value.preRelease.isEmpty ? null : value.preRelease.join('.'),
-      );
-    }
+    return precedence(version) > precedence(parseVersion(currentVersion));
+  }
 
-    return precedence(version).compareTo(precedence(current)) > 0;
+  // Match releases and announcements by SemVer, excluding the package build.
+  static Version precedence(Version value) {
+    AppLog.instance.trace(
+      'lib/services/update_service.dart::UpdateRelease.precedence',
+    );
+    if (value.build.isEmpty) return value;
+    return Version(
+      value.major,
+      value.minor,
+      value.patch,
+      pre: value.preRelease.isEmpty ? null : value.preRelease.join('.'),
+    );
   }
 
   /// Exact filenames prevent selecting another architecture or a source archive.
@@ -275,6 +275,21 @@ class UpdateService extends ChangeNotifier {
     return packageInfo == null
         ? '正在读取版本…'
         : '${packageInfo!.version}${packageInfo!.buildNumber.isEmpty ? '' : '+${packageInfo!.buildNumber}'}';
+  }
+
+  Future<String?> installedVersion() async {
+    AppLog.instance.trace(
+      'lib/services/update_service.dart::UpdateService.installedVersion',
+    );
+    if (packageInfo == null) {
+      try {
+        packageInfo = await PackageInfo.fromPlatform();
+        _changed();
+      } on Exception catch (failure, stack) {
+        _localFailure('Reading package version failed', failure, stack);
+      }
+    }
+    return packageInfo?.version;
   }
 
   void _changed() {
@@ -890,11 +905,11 @@ class UpdateService extends ChangeNotifier {
       error = null;
       _changed();
       try {
-        packageInfo ??= await PackageInfo.fromPlatform();
-        _changed();
+        final current = await installedVersion();
+        if (current == null) throw const FormatException('无法读取应用版本');
         if (_disposed || !manual && !autoCheck) return;
         final release = await _latest();
-        if (release == null || !release.isNewerThan(packageInfo!.version)) {
+        if (release == null || !release.isNewerThan(current)) {
           message = '已是最新版本或暂无已发布的稳定版本';
           if (manual && context.mounted && !_disposed)
             _toast(context, message!);
