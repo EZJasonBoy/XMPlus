@@ -278,6 +278,7 @@ class PlayerService {
   int _observedAt = 0;
   String? error, status;
   String? _sourceWarning;
+  bool _focusDenied = false;
   bool _closed = false, _loaded = false, _actual = false;
   String? _completedTrackId;
   CloseSequence? _closeSteps;
@@ -351,6 +352,7 @@ class PlayerService {
     AppLog.instance.trace(
       "lib/services/player_service.dart::PlayerService.warning.get",
     );
+    if (_focusDenied) return '暂时无法播放，请稍后重试';
     return (_source != null && !_loading ? policy.warning : null) ??
         _sourceWarning;
   }
@@ -2170,10 +2172,7 @@ class PlayerService {
         await _sleep(sleep);
         return;
       }
-      if (startPlaying) {
-        await _driver.play();
-        ++_playbackRecoveryRevision;
-      }
+      if (startPlaying) await _playSource(request);
       status = source.supportsRanges ? null : '此音频暂不支持快速跳转，跳转时可能需要等待';
       AppLog.instance.write(
         AppLogLevel.info,
@@ -2674,6 +2673,23 @@ class PlayerService {
     _notify();
   }
 
+  Future<void> _playSource(int request) async {
+    AppLog.instance.trace(
+      "lib/services/player_service.dart::PlayerService._playSource",
+    );
+
+    final result = await _driver.play();
+    if (request != _request || result == AudioPlayResult.cancelled) return;
+    _focusDenied = result == AudioPlayResult.focusDenied;
+    if (_focusDenied) {
+      _manualPaused = true;
+      _setPlaying(false);
+      return;
+    }
+    ++_playbackRecoveryRevision;
+    error = null;
+  }
+
   Future<void> resume() {
     AppLog.instance.trace(
       "lib/services/player_service.dart::PlayerService.resume",
@@ -2722,9 +2738,7 @@ class PlayerService {
         _official.start('player', current!, playbackIdentity);
         _sleepStopped = false;
         _manualPaused = false;
-        await _driver.play();
-        ++_playbackRecoveryRevision;
-        error = null;
+        await _playSource(request);
         _notify();
       });
     });
@@ -4277,6 +4291,7 @@ class PlayerService {
 
     final source = _source;
     _source = null;
+    _focusDenied = false;
     _cloudResumeEpoch = null;
     await source?.release?.call();
   }

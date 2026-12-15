@@ -30,6 +30,8 @@ class AudioSnapshot {
   final bool failureRecorded;
 }
 
+enum AudioPlayResult { started, focusDenied, cancelled }
+
 /// The only sound-device boundary. Tests implement this with recorded commands.
 abstract class AudioDriver {
   Stream<AudioSnapshot> get snapshots;
@@ -38,7 +40,7 @@ abstract class AudioDriver {
     required int epoch,
     double startPosition = 0,
   });
-  Future<void> play();
+  Future<AudioPlayResult> play();
   Future<void> pause();
   Future<void> stop();
   Future<void> seek(double seconds);
@@ -444,27 +446,39 @@ class MediaKitAudioDriver implements AudioDriver {
     await _session?.setActive(false);
   }
 
-  Future<void> _play(int intent) async {
+  Future<AudioPlayResult> _play(int intent) async {
     AppLog.instance.trace(
       "lib/services/audio_driver.dart::MediaKitAudioDriver._play",
     );
 
     final player = _player;
-    if (player == null || !_canPlay(intent)) return;
+    if (player == null || !_canPlay(intent)) return AudioPlayResult.cancelled;
     if (Platform.isAndroid) {
       final session = await _audioSession();
-      if (!_canPlay(intent)) return;
+      if (!_canPlay(intent)) return AudioPlayResult.cancelled;
       final granted = await session.setActive(true);
       if (!granted) {
-        await player.pause();
-        throw StateError('无法获取音频焦点，请稍后重试');
+        // audio_session caches even a denied request until it is abandoned.
+        final current = _canPlay(intent);
+        if (current) _cancelResume();
+        await _pause();
+        if (!current) return AudioPlayResult.cancelled;
+        AppLog.instance.write(
+          AppLogLevel.warning,
+          'audio',
+          'Audio focus denied',
+          data: {'epoch': _epoch},
+        );
+        return AudioPlayResult.focusDenied;
       }
-      if (!_canPlay(intent)) return;
+      if (!_canPlay(intent)) return AudioPlayResult.cancelled;
     }
     await player.play();
     if (Platform.isAndroid && !_canPlay(intent)) {
       await player.pause();
+      return AudioPlayResult.cancelled;
     }
+    return AudioPlayResult.started;
   }
 
   Future<void> _pause() async {
@@ -544,18 +558,20 @@ class MediaKitAudioDriver implements AudioDriver {
   }
 
   @override
-  Future<void> play() {
+  Future<AudioPlayResult> play() async {
     AppLog.instance.trace(
       "lib/services/audio_driver.dart::MediaKitAudioDriver.play",
     );
 
     final intent = _cancelResume(playRequested: true);
-    return _run(() {
+    var result = AudioPlayResult.cancelled;
+    await _run(() async {
       AppLog.instance.trace(
         "lib/services/audio_driver.dart::MediaKitAudioDriver.play.closure#1",
       );
-      return _play(intent);
+      result = await _play(intent);
     }, operation: 'play');
+    return result;
   }
 
   @override
