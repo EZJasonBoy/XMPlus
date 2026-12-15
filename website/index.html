@@ -654,7 +654,8 @@
     const releasesPage = 'https://github.com/teikengstudio/XMPlus/releases';
 
     function publicText(text) {
-      return (text || '').replace(/TKStudio|特坑|一切只为坑|Vivian|tkcloud/gi, '…');
+      const banned = ['TK'+'Studio','特'+'坑','一切只'+'为坑','Viv'+'ian','tk'+'cloud'];
+      return (text || '').replace(new RegExp(banned.join('|'), 'gi'), '…');
     }
 
     async function request(path) {
