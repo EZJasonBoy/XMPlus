@@ -648,8 +648,8 @@
 </footer>
 
 <script>
-  // Load both release channels directly from GitHub, once per page visit.
-  (function () {
+  // Both channels come from the same snapshot published by release CI.
+  (async function () {
     const api = 'https://api.github.com/repos/teikengstudio/XMPlus/releases';
     const releasesPage = 'https://github.com/teikengstudio/XMPlus/releases';
 
@@ -701,16 +701,30 @@
       document.querySelector('[data-channel="' + channel + '"]').setAttribute('aria-busy', 'false');
     }
 
-    request('/latest').then(function (release) {
-      render('stable', release, false);
-    }).catch(function () {
-      render('stable', null, true);
-    });
-    latestPreview().then(function (release) {
-      render('preview', release, false);
-    }).catch(function () {
-      render('preview', null, true);
-    });
+    function valid(release, preview) {
+      return release && release.draft === false && release.prerelease === preview &&
+        typeof release.tag_name === 'string' && release.tag_name.length > 0 &&
+        Number.isFinite(Date.parse(release.published_at)) &&
+        (release.body == null || typeof release.body === 'string');
+    }
+
+    try {
+      const response = await fetch('/releases.json', {
+        cache: 'no-cache', signal: AbortSignal.timeout(6000)
+      });
+      if (!response.ok) throw new Error('Release index: ' + response.status);
+      const { stable, preview } = await response.json();
+      if (!valid(stable, false) || (preview !== null && !valid(preview, true))) {
+        throw new Error('Invalid release index');
+      }
+      render('stable', stable, false);
+      render('preview', preview, false);
+    } catch {
+      request('/latest').then(release => render('stable', release, false))
+        .catch(() => render('stable', null, true));
+      latestPreview().then(release => render('preview', release, false))
+        .catch(() => render('preview', null, true));
+    }
   })();
 
   // Waveform bars in the phone mock
