@@ -663,7 +663,7 @@ class DownloadService {
     AppLog.instance.trace(
       "lib/services/download_service.dart::DownloadService._albumPage",
     );
-    return _retry(
+    return _retryRead(
       settings,
       () async {
         AppLog.instance.trace(
@@ -948,9 +948,11 @@ class DownloadService {
       } on DownloadStopped {
         // No cursor is committed after this generation is stopped.
       } catch (error, stack) {
-        if (!allowed()) return;
+        if (!allowed() ||
+            error is XmlyException && error.code == 'request_cancelled') {
+          return;
+        }
         final expected = _expected(error);
-        if (!expected) AppLog.instance.requestUploadPrompt();
         if (!AppLog.instance.errorWasRecorded(error)) {
           AppLog.instance.write(
             expected ? AppLogLevel.warning : AppLogLevel.error,
@@ -3603,10 +3605,31 @@ class DownloadService {
       );
     }
 
+    return _retryRead(
+      settings,
+      read,
+      control: control,
+      cancelled: cancelled,
+      checkpoint: checkpoint,
+    );
+  }
+
+  // Collect all attempts outside the local-only retry scope, including retries
+  // that span multiple accounts when reading an album page.
+  static Future<T> _retryRead<T>(
+    Map settings,
+    Future<T> Function() read, {
+    DownloadControl? control,
+    Future<void>? cancelled,
+    Future<void> Function()? checkpoint,
+  }) {
+    AppLog.instance.trace(
+      'lib/services/download_service.dart::DownloadService._retryRead',
+    );
     if (externallyRetried) return read();
     return HttpLogOperation.run('download_read', () async {
       AppLog.instance.trace(
-        'lib/services/download_service.dart::DownloadService.readRequests.closure#1',
+        'lib/services/download_service.dart::DownloadService._retryRead.closure#1',
       );
       try {
         return await _retry(
