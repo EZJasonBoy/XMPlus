@@ -1803,8 +1803,11 @@ class _AlbumPageViewState extends State<AlbumPageView> {
         }
       }
       if (!active()) return;
-      if (track == null)
-        throw const XmlyException('missing_track', '专辑暂无可播放的节目');
+      if (track == null) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('专辑暂无可播放的节目')));
+        return;
+      }
       if (_offline) {
         await _play(
           track,
