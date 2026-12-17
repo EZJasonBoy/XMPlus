@@ -1,52 +1,52 @@
 {
   "stable": {
-    "tag_name": "v1.2.7",
+    "tag_name": "v1.3.1",
     "prerelease": false,
     "draft": false,
-    "published_at": "2026-12-07T16:49:04Z",
-    "body": "## 1.2.7\n\n- 修复播放操作积压、命令顺序和部分声音定位异常。\n- 修复删除下载内容与退出、恢复备份冲突的问题。\n- 改善部分 Android 设备的兼容性与稳定性。\n- 减少网络波动、权限不足等预期错误的重复上报。\n",
+    "published_at": "2026-12-17T16:26:37Z",
+    "body": "## 1.3.1\n\n1.3 系列首个正式版，包含 1.3.0 预发布版的全部更新，并修复以下问题：\n\n- 修复整专辑下载任务可重复创建的问题，已存在的重复任务会自动合并。\n- 下载目录被删除或移动后自动重建；同名文件阻挡建文件夹时自动改名保留。\n- 放宽封面地址与转码参数校验，批量下载不再因封面或音轨参数被误判失败。\n- 修复长专辑续播定位偶发失败，正确提示听时不足与空专辑。\n- 新增版本公告，自动检查更新优先访问官网。\n- 修复 Android 15、16 从通知栏暂停后无法继续播放、播放器底栏遮挡与窄屏错位等问题。\n- 全新矢量图标，优化窄屏与宽屏导航布局。\n",
     "assets": [
       {
         "name": "SHA256SUMS",
-        "browser_download_url": "https://github.com/teikengstudio/XMPlus/releases/download/v1.2.7/SHA256SUMS",
+        "browser_download_url": "https://github.com/teikengstudio/XMPlus/releases/download/v1.3.1/SHA256SUMS",
         "size": 615,
-        "digest": "sha256:333ef585b0db2702ba07a52cc051661aa54b3c6a3c9d86e81188af8b0801baad"
+        "digest": "sha256:e54400806e48173f918c3764da3508724e96241636ce32b00d2d0f60e8b87faf"
       },
       {
-        "name": "XMPlus-1.2.7-android-arm64-v8a.apk",
-        "browser_download_url": "https://github.com/teikengstudio/XMPlus/releases/download/v1.2.7/XMPlus-1.2.7-android-arm64-v8a.apk",
-        "size": 38916568,
-        "digest": "sha256:ecca85869a150ab38a1fb781d7f5e4bcfdce995de02e3ef39c7373ca29957f75"
+        "name": "XMPlus-1.3.1-android-arm64-v8a.apk",
+        "browser_download_url": "https://github.com/teikengstudio/XMPlus/releases/download/v1.3.1/XMPlus-1.3.1-android-arm64-v8a.apk",
+        "size": 39169383,
+        "digest": "sha256:44161441b68fd7b9bf4866466811c339869b38b1f12b2a93a981f5076ceec8b4"
       },
       {
-        "name": "XMPlus-1.2.7-android-armeabi-v7a.apk",
-        "browser_download_url": "https://github.com/teikengstudio/XMPlus/releases/download/v1.2.7/XMPlus-1.2.7-android-armeabi-v7a.apk",
-        "size": 38249380,
-        "digest": "sha256:997bdcb68649d2278b5a62542d55c96be3d42fa437730a170bf0cab193067ac2"
+        "name": "XMPlus-1.3.1-android-armeabi-v7a.apk",
+        "browser_download_url": "https://github.com/teikengstudio/XMPlus/releases/download/v1.3.1/XMPlus-1.3.1-android-armeabi-v7a.apk",
+        "size": 38565319,
+        "digest": "sha256:3c85901694304dba2a5c891e614d33be6fbf5a350d37174b1683bef2c26b0af9"
       },
       {
-        "name": "XMPlus-1.2.7-android-x86_64.apk",
-        "browser_download_url": "https://github.com/teikengstudio/XMPlus/releases/download/v1.2.7/XMPlus-1.2.7-android-x86_64.apk",
-        "size": 39558798,
-        "digest": "sha256:199e9af0d9e51f72402a66ccbb00c2538ce798a8dc0e6cb1d1fbcade1eca4854"
+        "name": "XMPlus-1.3.1-android-x86_64.apk",
+        "browser_download_url": "https://github.com/teikengstudio/XMPlus/releases/download/v1.3.1/XMPlus-1.3.1-android-x86_64.apk",
+        "size": 39810749,
+        "digest": "sha256:f032216410a559e93f0ecdef474a13e567c1257895cc0c1e19353a20d447687b"
       },
       {
-        "name": "XMPlus-1.2.7-windows-x64-no-ffmpeg.zip",
-        "browser_download_url": "https://github.com/teikengstudio/XMPlus/releases/download/v1.2.7/XMPlus-1.2.7-windows-x64-no-ffmpeg.zip",
-        "size": 49624492,
-        "digest": "sha256:60e8d3f03ed8354b52b9ee950bd64c614daae4c65c875e5b984b6eb3cfbe45a9"
+        "name": "XMPlus-1.3.1-windows-x64-no-ffmpeg.zip",
+        "browser_download_url": "https://github.com/teikengstudio/XMPlus/releases/download/v1.3.1/XMPlus-1.3.1-windows-x64-no-ffmpeg.zip",
+        "size": 49927640,
+        "digest": "sha256:e3eca9cf5585aaf41a0b291e6b247523b3bf515f56060f1b8dd359e916aba8cd"
       },
       {
-        "name": "XMPlus-1.2.7-windows-x64-setup.exe",
-        "browser_download_url": "https://github.com/teikengstudio/XMPlus/releases/download/v1.2.7/XMPlus-1.2.7-windows-x64-setup.exe",
-        "size": 55114575,
-        "digest": "sha256:a40f19e71d1e5772977caaad83264b518a97a049a2b9f9de003ba8cbe7722931"
+        "name": "XMPlus-1.3.1-windows-x64-setup.exe",
+        "browser_download_url": "https://github.com/teikengstudio/XMPlus/releases/download/v1.3.1/XMPlus-1.3.1-windows-x64-setup.exe",
+        "size": 55346862,
+        "digest": "sha256:504f96635a94439e094001ee2dbd9037724b1613a1fba961a137bd2416c3649e"
       },
       {
-        "name": "XMPlus-1.2.7-windows-x64.zip",
-        "browser_download_url": "https://github.com/teikengstudio/XMPlus/releases/download/v1.2.7/XMPlus-1.2.7-windows-x64.zip",
-        "size": 71815296,
-        "digest": "sha256:7540f2cfbccaafc50f44a602eed6810d0c6f75c47a56f1d1c377e378739f9949"
+        "name": "XMPlus-1.3.1-windows-x64.zip",
+        "browser_download_url": "https://github.com/teikengstudio/XMPlus/releases/download/v1.3.1/XMPlus-1.3.1-windows-x64.zip",
+        "size": 72118439,
+        "digest": "sha256:6ed27ec2e95971854d9899624fcd63d710d1ffbe4f791f0286e5a4ed99e7995a"
       }
     ]
   },
