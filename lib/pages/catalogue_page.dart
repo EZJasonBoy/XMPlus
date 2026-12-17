@@ -219,7 +219,7 @@ Future<AlbumPage> locateCatalogueTarget({
   } else {
     try {
       final hint = await XmlyDiscovery(client)
-          .locateTrack(albumId: albumId, trackId: target.id);
+          .locateTrack(albumId: albumId, trackId: target.id, checkpoint: check);
       check();
       final first = await read(1);
       for (final page in catalogueHintPages(
@@ -834,7 +834,10 @@ class _DiscoveryPageState extends State<DiscoveryPage>
                 ),
                 child: const Row(
                   mainAxisSize: MainAxisSize.min,
-                  children: [Text('更多'), AppIcon(Icons.chevron_right, size: 18)],
+                  children: [
+                    Text('更多'),
+                    AppIcon(Icons.chevron_right, size: 18),
+                  ],
                 ),
               ),
           ],
