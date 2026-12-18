@@ -897,7 +897,9 @@ class XmlyClient {
             final paidContent = Zone.current[_paidAuthorizationKey] == true;
             throw XmlyException(
               paidContent ? 'paid_content' : 'permission_denied',
-              paidContent ? '付费内容，不可播放' : '未获得本次请求的完整权限，请检查账号、听时和版权限制',
+              paidContent
+                  ? '付费内容，不可播放。若要反馈请提交在官方极速版中正常播放的截图'
+                  : '未获得本次请求的完整权限，请检查账号、听时和版权限制',
               definitive: true,
             );
           }
@@ -1875,7 +1877,7 @@ class XmlyClient {
                         }.contains('${metadata['ret']}'))));
     final failure = XmlyException(
       paidContent ? 'paid_content' : error.code,
-      paidContent ? '付费内容，不可播放' : error.message,
+      paidContent ? '付费内容，不可播放。若要反馈请提交在官方极速版中正常播放的截图' : error.message,
       retryAfter: error.retryAfter,
       definitive: error.definitive,
       fingerprint: error.fingerprint,
@@ -2571,7 +2573,7 @@ class XmlyClient {
             ? 'paid_content'
             : 'preview_only',
         officiallyPaid || track.isPaid == true
-            ? '付费内容，不可播放'
+            ? '付费内容，不可播放。若要反馈请提交在官方极速版中正常播放的截图'
             : '仅获得试听音频，不能下载完整声音',
         definitive: true,
       );
@@ -2654,7 +2656,7 @@ class XmlyClient {
             ? 'paid_content'
             : 'permission_denied',
         (officiallyPaid || track.isPaid == true) && track.isAuthorized == false
-            ? '付费内容，不可播放'
+            ? '付费内容，不可播放。若要反馈请提交在官方极速版中正常播放的截图'
             : '当前没有获得完整音频地址，请检查听时与版权权限',
         definitive: true,
       );
