@@ -2511,6 +2511,7 @@ class _PlayerPanelState extends State<PlayerPanel> {
             PlayerShortcut.skip => PlaybackSkipButton(
               runtime: _runtime,
               menuItem: menuItem,
+              showLabel: true,
               onPressed: _skipSegments,
             ),
             PlayerShortcut.sleep => MenuAnchor(
