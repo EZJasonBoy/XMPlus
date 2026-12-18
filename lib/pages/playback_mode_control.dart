@@ -159,7 +159,14 @@ class _PlaybackModeButtonState extends State<PlaybackModeButton> {
                 menuValue: widget.menuItem
                     ? (_saving ? '保存中' : playbackModeLabel(mode))
                     : null,
-                label: widget.menuItem ? '播放模式' : '模式',
+                label: widget.menuItem
+                    ? '播放模式'
+                    : switch (mode) {
+                        'single' => '单集',
+                        'all' => '循环',
+                        'shuffle' => '随机',
+                        _ => '顺序',
+                      },
                 tooltip: playbackModeLabel(mode),
                 icon: icon,
                 onPressed: onPressed,
