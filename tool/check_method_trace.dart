@@ -23,6 +23,10 @@ const traceHotspots = <String>{
   'lib/storage/app_storage.dart::AppStorage._freezeMap',
   'lib/storage/app_storage.dart::AppStorage._freezeMap.closure#1',
   'lib/storage/app_storage.dart::AppStorage._freeze',
+  'lib/storage/state_journal.dart::_StateJournal.copy',
+  'lib/storage/state_journal.dart::_StateJournal.equal',
+  'lib/storage/state_journal.dart::_StateJournal.diff',
+  'lib/storage/state_journal.dart::_StateJournal.apply',
 };
 
 /// One source body, shared with the disposable AST instrumenter.
