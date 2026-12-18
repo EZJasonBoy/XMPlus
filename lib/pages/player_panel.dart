@@ -2490,13 +2490,11 @@ class _PlayerPanelState extends State<PlayerPanel> {
             'lib/pages/player_panel.dart::_PlayerPanelState.build.closure#1.actionControl',
           );
           return switch (action) {
-            PlayerShortcut.mode =>
-              menuItem
-                  ? PlaybackModeButton(runtime: _runtime, menuItem: true)
-                  : SizedBox.square(
-                      dimension: 64,
-                      child: PlaybackModeButton(runtime: _runtime),
-                    ),
+            PlayerShortcut.mode => PlaybackModeButton(
+              runtime: _runtime,
+              menuItem: menuItem,
+              showLabel: true,
+            ),
             PlayerShortcut.speed => PlaybackSpeedControl(
               key: ValueKey((_runtime, track?.id)),
               runtime: _runtime,
