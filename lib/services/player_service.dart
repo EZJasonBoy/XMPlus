@@ -399,11 +399,8 @@ class PlayerService {
       "lib/services/player_service.dart::PlayerService.currentClient.get",
     );
 
-    final identity = _queueAccountIdentities[current?.id];
-    if (identity == null) return accounts.activeClient ?? anonymous;
-    if (identity == 'anonymous') return anonymous;
     try {
-      return accounts.clientFor(identity);
+      return _clientForIdentity(_queueAccountIdentities[current?.id]);
     } on AccountException {
       return anonymous;
     }
@@ -414,10 +411,8 @@ class PlayerService {
       "lib/services/player_service.dart::PlayerService._clientForIdentity",
     );
 
-    return identity == null
+    return identity == null || identity == 'anonymous'
         ? accounts.activeClient ?? anonymous
-        : identity == 'anonymous'
-        ? anonymous
         : accounts.clientFor(identity);
   }
 
@@ -2351,7 +2346,6 @@ class PlayerService {
       "lib/services/player_service.dart::PlayerService._prepare",
     );
 
-    final identity = libraryIdentity;
     final local = await _downloaded(track);
     if (_closed || request != _request) throw const DownloadStopped();
     if (local != null) return _local(local);
@@ -2370,6 +2364,8 @@ class PlayerService {
         allowDownloadConfirmation: allowDownloadConfirmation,
       );
     }
+    final identity = _clientForIdentity(_queueAccountIdentities[track.id])
+        .identity;
     final quality = (_settings['download'] as Map?)?['quality'] as String?;
     Future<ResolvedAudio> resolve(XmlyClient client) {
       AppLog.instance.trace(
@@ -3012,7 +3008,8 @@ class PlayerService {
             await client.resolve(next.id, quality: quality, preferCached: true);
         }
 
-        final identity = libraryIdentity;
+        final identity = _clientForIdentity(_queueAccountIdentities[next.id])
+            .identity;
         if (identity == 'anonymous') {
           await resolve(anonymous);
         } else {
