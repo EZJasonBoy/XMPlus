@@ -27,5 +27,12 @@
     "markdown": "若登录后仍然提示“请先导入极速版登录信息”，请优先检查自己是否在登录前就添加内容到播放列表。\n\n此 Bug 影响 1.3.2 及先前所有版本，预计在 1.3.3 中修复。\n\n**缓解措施**：确保登录后，播放其他专辑，然后再重新播放当前专辑。\n\n**Bug 根因**：添加播放列表时会绑定账号，而未登录时绑定的账号为空。该效果不会在登录后改变。",
     "minReadSeconds": 0,
     "maxVersion": "1.3.2"
+  },
+  {
+    "id": "sra-promo-2026-12-25",
+    "mode": "once",
+    "title": "【开源推广】玩《崩坏：星穹铁道》的看过来",
+    "markdown": "**StarRailAssistant（SRA）** 是一个崩铁自动化助手，帮你完成从启动游戏到退出的整套日常：\n\n![SRA 界面预览](https://starrailassistant.top/_astro/softwaremain2.C3xP9Cen_6MuUy.webp)\n\n- ⚡ 清体力、领取每日奖励，日常一条龙\n- 👥 多账号托管，几个号轮着跑\n- 🎲 货币战争自动化（常规/超频、刷开局、自定义阵容）\n- ☁️ 支持云·星穹铁道，还能 Docker 部署在 NAS/服务器上长期挂机\n\n最近它刚合并了「协议云直连」(沃写的喵)：不再需要开着浏览器跑云游戏画面，资源占用从吃满一个浏览器降到几乎可以忽略，挂在低配机器上也毫无压力。\n\n项目完全开源免费（AGPL-3.0），900+ Star，维护很勤快。玩崩铁又懒得刷日常的，值得一试；顺手点个 Star 就更好了 ⭐\n\n- [GitHub 仓库](https://github.com/Shasnow/StarRailAssistant)\n- [项目官网](https://starrailassistant.top)\n- QQ 交流群：[994571792](https://qm.qq.com/q/1oGjAXkegE)\n\n⚠️ 自动化工具与米哈游的公平游戏宣言存在冲突，理论上有封号风险，用不用请自行判断，风险自担。",
+    "minReadSeconds": 0
   }
 ]
