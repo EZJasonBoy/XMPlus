@@ -25,11 +25,13 @@ import 'player_service.dart';
 import 'system_media_service.dart';
 import 'app_log.dart';
 import 'file_paths.dart';
+import 'performance_settings.dart';
 
 class AppRuntime extends ChangeNotifier {
   AppRuntime({required this.storage, required this.secrets}) {
     AppLog.instance.trace("lib/services/app_runtime.dart::AppRuntime.new");
 
+    performance = PerformanceSettings(storage);
     anonymous = XmlyClient(
       urlCacheDirectory: p.join(storage.directory, 'audio-url-cache'),
     );
@@ -45,6 +47,7 @@ class AppRuntime extends ChangeNotifier {
     pipeline = MediaPipeline(accounts: accounts, anonymous: anonymous);
     downloads = DownloadService(
       storage: storage,
+      performance: performance,
       accounts: accounts,
       ledger: ledger,
       transfer: pipeline.transfer,
@@ -129,6 +132,7 @@ class AppRuntime extends ChangeNotifier {
     );
     player = PlayerService(
       storage: storage,
+      performance: performance,
       accounts: accounts,
       ledger: ledger,
       downloads: downloads,
@@ -166,10 +170,12 @@ class AppRuntime extends ChangeNotifier {
       return player.quiesce();
     });
     pauseHandlers.add(downloads.pauseAll);
+    performance.addListener(downloads.settingsChanged);
   }
 
   final AppStorage storage;
   final CredentialStore secrets;
+  late final PerformanceSettings performance;
   late final XmlyClient anonymous;
   late final AlbumCache albumCache;
   late final AccountService accounts;
@@ -332,11 +338,20 @@ class AppRuntime extends ChangeNotifier {
     }
   }
 
+  Future<void> _closePerformance() async {
+    AppLog.instance.trace(
+      'lib/services/app_runtime.dart::AppRuntime._closePerformance',
+    );
+    performance.removeListener(downloads.settingsChanged);
+    performance.dispose();
+  }
+
   Future<void> _loadServices() async {
     AppLog.instance.trace(
       "lib/services/app_runtime.dart::AppRuntime._loadServices",
     );
 
+    await performance.detectDevice();
     await anonymous.flushUrlCache();
     await accounts.load();
     await albumCache.load();
@@ -444,6 +459,7 @@ class AppRuntime extends ChangeNotifier {
         downloads.close,
         albumCache.close,
         pipeline.close,
+        _closePerformance,
         () {
           AppLog.instance.trace(
             "lib/services/app_runtime.dart::AppRuntime._abortStartup.closure#2",
@@ -949,6 +965,7 @@ class AppRuntime extends ChangeNotifier {
           _restoreNeedsReload = true;
         }
         applyLogSettings(storage.state['settings'] as Map);
+        performance.reload();
         await downloads.reload();
         _cachedDownloadStates
           ..clear()
@@ -1190,6 +1207,7 @@ class AppRuntime extends ChangeNotifier {
               anonymous.close();
               await anonymous.flushUrlCache();
             },
+            _closePerformance,
             storage.close,
           ]);
         }

@@ -17,6 +17,8 @@ import 'common/widgets/announcement_dialog.dart';
 import 'common/widgets/scroll_behavior.dart';
 import 'common/widgets/app_shutdown_overlay.dart';
 import 'common/widgets/log_upload_prompt_host.dart';
+import 'common/widgets/performance_scope.dart';
+import 'common/widgets/deferred_rebuild.dart';
 import 'pages/shell_page.dart';
 import 'pages/player_panel.dart';
 import 'pages/mini_player_page.dart';
@@ -27,6 +29,7 @@ import 'services/app_log.dart';
 import 'services/desktop_playback_window.dart';
 import 'services/desktop_tray.dart';
 import 'services/update_service.dart';
+import 'services/performance_settings.dart';
 import 'storage/app_storage.dart';
 
 class MyApp extends StatefulWidget {
@@ -114,9 +117,20 @@ class _MyAppState extends State<MyApp> with WindowListener {
     }
     _promptRoutes.addListener(_showNext);
     _updates.addListener(_showNext);
-    _lifecycle = AppLifecycleListener(onShow: _onOpen, onResume: _showNext);
+    _lifecycle = AppLifecycleListener(
+      onShow: _onOpen,
+      onResume: _showNext,
+      onStateChange: (state) {
+        AppLog.instance.trace('lib/app.dart::_MyAppState.initState.closure#2');
+        _setUiVisible(
+          state != AppLifecycleState.hidden &&
+              state != AppLifecycleState.paused &&
+              state != AppLifecycleState.detached,
+        );
+      },
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      AppLog.instance.trace('lib/app.dart::_MyAppState.initState.closure#2');
+      AppLog.instance.trace('lib/app.dart::_MyAppState.initState.closure#3');
       if (mounted) {
         final warning = widget.runtime.startupWarning;
         if (warning != null) _showWindowError(warning);
@@ -294,7 +308,20 @@ class _MyAppState extends State<MyApp> with WindowListener {
   @override
   void onWindowMinimize() {
     AppLog.instance.trace("lib/app.dart::_MyAppState.onWindowMinimize");
+    _setUiVisible(false);
     if (Platform.isWindows && _miniRoute != null) unawaited(_sendToTray());
+  }
+
+  @override
+  void onWindowRestore() {
+    AppLog.instance.trace('lib/app.dart::_MyAppState.onWindowRestore');
+    _setUiVisible(true);
+  }
+
+  void _setUiVisible(bool visible) {
+    AppLog.instance.trace('lib/app.dart::_MyAppState._setUiVisible');
+    if (widget.runtime.closing || widget.runtime.exitOnly) return;
+    widget.runtime.performance.setUiVisible(visible);
   }
 
   Future<void> onCloseRequested({bool explicitExit = false}) {
@@ -539,6 +566,7 @@ class _MyAppState extends State<MyApp> with WindowListener {
       if (await windowManager.isMinimized()) await windowManager.restore();
       await windowManager.show();
       await windowManager.focus();
+      _setUiVisible(true);
     }
   }
 
@@ -548,6 +576,7 @@ class _MyAppState extends State<MyApp> with WindowListener {
     _updateTray();
     try {
       await windowManager.hide();
+      _setUiVisible(false);
     } catch (_) {
       await _revealWindow();
       rethrow;
@@ -744,37 +773,44 @@ class _MyAppState extends State<MyApp> with WindowListener {
         MediaQuery.sizeOf(context).width -
                 MediaQuery.paddingOf(context).horizontal <
             840;
-    final player = SafeArea(
-      top: false,
-      bottom: !showNavigation,
-      child: ExcludeFocus(
-        excluding: blocked,
-        child: ExcludeSemantics(
+    final player = TickerMode(
+      enabled:
+          !widget.runtime.performance.enabled(
+            PerformanceOption.pauseHiddenUpdates,
+          ) ||
+          !_playerRoutes.playerExpanded,
+      child: SafeArea(
+        top: false,
+        bottom: !showNavigation,
+        child: ExcludeFocus(
           excluding: blocked,
-          child: IgnorePointer(
-            ignoring: blocked,
-            child: PlayerPanel(
-              key: _playerReturnTarget,
-              runtime: widget.runtime,
-              navigatorKey: _navigator,
-              onExpand: !android
-                  ? null
-                  : () {
-                      AppLog.instance.trace(
-                        'lib/app.dart::_MyAppState._buildPlayerLayout.closure#1',
-                      );
-                      _navigator.currentState?.push(
-                        PlayerPanelRoute(
-                          runtime: widget.runtime,
-                          returnTarget: _playerReturnTarget,
-                        ),
-                      );
-                      setState(() {
+          child: ExcludeSemantics(
+            excluding: blocked,
+            child: IgnorePointer(
+              ignoring: blocked,
+              child: PlayerPanel(
+                key: _playerReturnTarget,
+                runtime: widget.runtime,
+                navigatorKey: _navigator,
+                onExpand: !android
+                    ? null
+                    : () {
                         AppLog.instance.trace(
-                          'lib/app.dart::_MyAppState._buildPlayerLayout.closure#1.closure#1',
+                          'lib/app.dart::_MyAppState._buildPlayerLayout.closure#1',
                         );
-                      });
-                    },
+                        _navigator.currentState?.push(
+                          PlayerPanelRoute(
+                            runtime: widget.runtime,
+                            returnTarget: _playerReturnTarget,
+                          ),
+                        );
+                        setState(() {
+                          AppLog.instance.trace(
+                            'lib/app.dart::_MyAppState._buildPlayerLayout.closure#1.closure#1',
+                          );
+                        });
+                      },
+              ),
             ),
           ),
         ),
@@ -854,7 +890,7 @@ class _MyAppState extends State<MyApp> with WindowListener {
     AppLog.instance.trace("lib/app.dart::_MyAppState.build");
 
     return ListenableBuilder(
-      listenable: _appearance,
+      listenable: Listenable.merge([_appearance, widget.runtime.performance]),
       builder: (context, _) {
         AppLog.instance.trace("lib/app.dart::_MyAppState.build.closure#1");
         return MaterialApp(
@@ -875,6 +911,12 @@ class _MyAppState extends State<MyApp> with WindowListener {
             oledBlack: _appearance.oledBlack,
           ),
           themeMode: _appearance.themeMode,
+          themeAnimationDuration:
+              widget.runtime.performance.enabled(
+                PerformanceOption.reducedMotion,
+              )
+              ? Duration.zero
+              : kThemeAnimationDuration,
           localizationsDelegates: GlobalMaterialLocalizations.delegates,
           locale: const Locale('zh', 'CN'),
           supportedLocales: const [Locale('zh', 'CN'), Locale('en', 'US')],
@@ -885,40 +927,55 @@ class _MyAppState extends State<MyApp> with WindowListener {
             );
             return MediaQuery(
               data: MediaQuery.of(context).copyWith(
+                disableAnimations:
+                    MediaQuery.disableAnimationsOf(context) ||
+                    widget.runtime.performance.enabled(
+                      PerformanceOption.reducedMotion,
+                    ),
                 textScaler: AppTextScaler(
                   MediaQuery.textScalerOf(context),
                   _appearance.textScale,
                 ),
               ),
-              child: ColoredBox(
-                color: Theme.of(context).colorScheme.surface,
-                child: AppShutdownOverlay(
-                  runtime: widget.runtime,
-                  windowError: _windowCloseError,
-                  onRetry: () {
-                    AppLog.instance.trace(
-                      "lib/app.dart::_MyAppState.build.closure#1.closure#1.closure#1",
-                    );
-                    unawaited(onCloseRequested(explicitExit: true));
-                  },
-                  child: Overlay.wrap(
-                    child: ListenableBuilder(
-                      listenable: Listenable.merge([
-                        _playerRoutes,
-                        _promptRoutes,
-                        widget.runtime,
-                      ]),
-                      child: child,
-                      builder: (context, child) {
+              child: PerformanceScope(
+                settings: widget.runtime.performance,
+                child: TickerMode(
+                  enabled:
+                      widget.runtime.performance.uiVisible ||
+                      !widget.runtime.performance.enabled(
+                        PerformanceOption.pauseHiddenUpdates,
+                      ),
+                  child: ColoredBox(
+                    color: Theme.of(context).colorScheme.surface,
+                    child: AppShutdownOverlay(
+                      runtime: widget.runtime,
+                      windowError: _windowCloseError,
+                      onRetry: () {
                         AppLog.instance.trace(
-                          "lib/app.dart::_MyAppState.build.closure#1.closure#1.closure#2",
+                          "lib/app.dart::_MyAppState.build.closure#1.closure#1.closure#1",
                         );
-                        return LogUploadPromptHost(
-                          navigatorKey: _navigator,
-                          canShow: _canShowPrompt,
-                          child: _buildPlayerLayout(context, child!),
-                        );
+                        unawaited(onCloseRequested(explicitExit: true));
                       },
+                      child: Overlay.wrap(
+                        child: VisibleListenableBuilder(
+                          listenable: Listenable.merge([
+                            _playerRoutes,
+                            _promptRoutes,
+                            widget.runtime,
+                          ]),
+                          child: child,
+                          builder: (context, child) {
+                            AppLog.instance.trace(
+                              "lib/app.dart::_MyAppState.build.closure#1.closure#1.closure#2",
+                            );
+                            return LogUploadPromptHost(
+                              navigatorKey: _navigator,
+                              canShow: _canShowPrompt,
+                              child: _buildPlayerLayout(context, child!),
+                            );
+                          },
+                        ),
+                      ),
                     ),
                   ),
                 ),

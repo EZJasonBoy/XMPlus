@@ -12,13 +12,17 @@ import '../common/widgets/app_header.dart';
 import '../common/widgets/app_icon.dart';
 import '../common/widgets/app_tab_button.dart';
 import '../common/widgets/confirmation_dialog.dart';
+import '../common/widgets/deferred_rebuild.dart';
+import '../common/widgets/display_sized_image.dart';
 import '../common/widgets/logged_network_image.dart';
 import '../common/widgets/local_panel.dart';
 import '../common/widgets/playback_action_button.dart';
+import '../common/widgets/performance_scope.dart';
 import '../models/manuscript.dart';
 import '../models/xmly_models.dart';
 import '../services/app_log.dart';
 import '../services/app_runtime.dart';
+import '../services/performance_settings.dart';
 import 'anchor_page.dart';
 import 'catalogue_page.dart';
 import 'manuscript_reader.dart';
@@ -356,7 +360,8 @@ class PlayerPanel extends StatefulWidget {
   }
 }
 
-class _PlayerPanelState extends State<PlayerPanel> {
+class _PlayerPanelState extends State<PlayerPanel>
+    with DeferredRebuild<PlayerPanel> {
   PageController _pages = PageController(keepPage: false);
   final _retiredPages = <PageController>{};
   int _paneCount = 1, _secondaryPage = 1;
@@ -378,6 +383,7 @@ class _PlayerPanelState extends State<PlayerPanel> {
   String? _observedPlayerError;
   (String?, int, int)? _observedPlaybackContext;
   StreamSubscription<void>? _progressChanges;
+  final _progress = ValueNotifier<int>(0);
   final _moreMenuController = MenuController();
   XmlyClient? _favoriteClient;
   String? _favoriteKey, _favoriteTrackId, _favoriteError;
@@ -448,12 +454,32 @@ class _PlayerPanelState extends State<PlayerPanel> {
     AppLog.instance.trace(
       'lib/pages/player_panel.dart::_PlayerPanelState._progressChanged',
     );
-    if (mounted)
+    if (mounted) {
+      if (_runtime.performance.enabled(PerformanceOption.localPlayerUpdates)) {
+        _progress.value++;
+        return;
+      }
       setState(() {
         AppLog.instance.trace(
           'lib/pages/player_panel.dart::_PlayerPanelState._progressChanged.closure#1',
         );
       });
+    }
+  }
+
+  Widget _progressBuilder(WidgetBuilder builder) {
+    AppLog.instance.trace(
+      'lib/pages/player_panel.dart::_PlayerPanelState._progressBuilder',
+    );
+    return VisibleListenableBuilder(
+      listenable: _progress,
+      builder: (context, _) {
+        AppLog.instance.trace(
+          'lib/pages/player_panel.dart::_PlayerPanelState._progressBuilder.closure#1',
+        );
+        return builder(context);
+      },
+    );
   }
 
   @override
@@ -527,6 +553,7 @@ class _PlayerPanelState extends State<PlayerPanel> {
     );
 
     unawaited(_progressChanges?.cancel());
+    _progress.dispose();
     _runtime.removeListener(_playbackFailureChanged);
     _runtime.removeListener(_favoriteContextChanged);
     _runtime.removeListener(_likeContextChanged);
@@ -1004,6 +1031,41 @@ class _PlayerPanelState extends State<PlayerPanel> {
       _manuscriptKey,
       _manuscriptTrackId,
     ));
+    Widget? reader;
+    Widget buildReader(BuildContext context) {
+      AppLog.instance.trace(
+        'lib/pages/player_panel.dart::_PlayerPanelState._manuscriptPage.buildReader',
+      );
+      final visible = _paneCount == 2
+          ? _secondaryPage == 1
+          : _selectedPage == 1;
+      if (!visible && reader != null) return reader!;
+      return reader = TimedManuscriptReader(
+        key: readerKey,
+        manuscript: manuscript,
+        position: (player.position * 1000).round(),
+        onSeek: _busy
+            ? null
+            : (milliseconds) {
+                AppLog.instance.trace(
+                  'lib/pages/player_panel.dart::_PlayerPanelState._manuscriptPage.buildReader.closure#1',
+                );
+                if (player.current?.id != track.id) return;
+                unawaited(
+                  _act(() {
+                    AppLog.instance.trace(
+                      'lib/pages/player_panel.dart::_PlayerPanelState._manuscriptPage.buildReader.closure#1.closure#1',
+                    );
+                    return player.seek(
+                      milliseconds / 1000,
+                      expectedEpoch: epoch,
+                    );
+                  }),
+                );
+              },
+      );
+    }
+
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 900),
@@ -1013,30 +1075,7 @@ class _PlayerPanelState extends State<PlayerPanel> {
                 manuscript: manuscript.content,
                 showTitle: false,
               )
-            : TimedManuscriptReader(
-                key: readerKey,
-                manuscript: manuscript,
-                position: (player.position * 1000).round(),
-                onSeek: _busy
-                    ? null
-                    : (milliseconds) {
-                        AppLog.instance.trace(
-                          'lib/pages/player_panel.dart::_PlayerPanelState._manuscriptPage.closure#2',
-                        );
-                        if (player.current?.id != track.id) return;
-                        unawaited(
-                          _act(() {
-                            AppLog.instance.trace(
-                              'lib/pages/player_panel.dart::_PlayerPanelState._manuscriptPage.closure#2.closure#1',
-                            );
-                            return player.seek(
-                              milliseconds / 1000,
-                              expectedEpoch: epoch,
-                            );
-                          }),
-                        );
-                      },
-              ),
+            : _progressBuilder(buildReader),
       ),
     );
   }
@@ -1900,7 +1939,12 @@ class _PlayerPanelState extends State<PlayerPanel> {
           child: url == null || url.isEmpty
               ? fallback
               : Image(
-                  image: LoggedNetworkImage(url),
+                  image: displaySizedImage(
+                    context,
+                    LoggedNetworkImage(url),
+                    width: size,
+                    height: size,
+                  ),
                   fit: BoxFit.cover,
                   errorBuilder: (_, _, _) {
                     AppLog.instance.trace(
@@ -1947,7 +1991,8 @@ class _PlayerPanelState extends State<PlayerPanel> {
     AppLog.instance.trace(
       "lib/pages/player_panel.dart::_PlayerPanelState.build",
     );
-    return ListenableBuilder(
+    PerformanceScope.of(context);
+    return VisibleListenableBuilder(
       listenable: _runtime,
       builder: (context, _) {
         AppLog.instance.trace(
@@ -1967,10 +2012,16 @@ class _PlayerPanelState extends State<PlayerPanel> {
             ? player.duration
             : 0.0;
         final epoch = player.playbackEpoch;
-        final position =
-            ((_dragEpoch == epoch ? _dragPosition : null) ?? player.position)
-                .clamp(0.0, max)
-                .toDouble();
+        double playbackPosition() {
+          AppLog.instance.trace(
+            'lib/pages/player_panel.dart::_PlayerPanelState.build.closure#1.playbackPosition',
+          );
+          return ((_dragEpoch == epoch ? _dragPosition : null) ??
+                  player.position)
+              .clamp(0.0, max)
+              .toDouble();
+        }
+
         final settings = player.effectiveSettings;
         final message =
             _error ?? player.error ?? player.warning ?? player.status;
@@ -2062,11 +2113,18 @@ class _PlayerPanelState extends State<PlayerPanel> {
                         child: Stack(
                           fit: StackFit.expand,
                           children: [
-                            _RotatingPlayerCover(
-                              key: ValueKey(track!.id),
-                              playing: player.playing,
-                              child: _cover(coverUrl, size - 8, small: true),
-                            ),
+                            PerformanceScope.of(context)
+                                    .enabled(PerformanceOption.staticCovers)
+                                ? _cover(coverUrl, size - 8, small: true)
+                                : _RotatingPlayerCover(
+                                    key: ValueKey(track!.id),
+                                    playing: player.playing,
+                                    child: _cover(
+                                      coverUrl,
+                                      size - 8,
+                                      small: true,
+                                    ),
+                                  ),
                             const ColoredBox(color: Color(0x55000000)),
                           ],
                         ),
@@ -2097,99 +2155,138 @@ class _PlayerPanelState extends State<PlayerPanel> {
           AppLog.instance.trace(
             "lib/pages/player_panel.dart::_PlayerPanelState.build.closure#1.seekSlider",
           );
-          // A track change can remount this slider while a popup excludes the
-          // dock's semantics. Keep its value-indicator portal in that subtree.
-          final slider = Overlay.wrap(
-            alwaysSizeToContent: true,
-            clipBehavior: Clip.none,
-            child: SliderTheme(
-              data: SliderTheme.of(context).copyWith(
-                trackHeight: 3,
-                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 5),
-                overlayShape: const RoundSliderOverlayShape(overlayRadius: 18),
-                inactiveTrackColor: colors.onSurface.withValues(alpha: 0.12),
-              ),
-              child: KeyedSubtree(
-                key: ValueKey((player, epoch, dock)),
-                child: Slider(
-                  key: dock ? const ValueKey('dockSeekSlider') : null,
-                  padding: EdgeInsets.symmetric(
-                    vertical: dock ? 12 : 22,
-                    horizontal: 5,
+          Widget buildSlider(BuildContext context) {
+            AppLog.instance.trace(
+              'lib/pages/player_panel.dart::_PlayerPanelState.build.closure#1.seekSlider.buildSlider',
+            );
+            final position = playbackPosition();
+            // A track change can remount this slider while a popup excludes the
+            // dock's semantics. Keep its value-indicator portal in that subtree.
+            final slider = Overlay.wrap(
+              alwaysSizeToContent: true,
+              clipBehavior: Clip.none,
+              child: SliderTheme(
+                data: SliderTheme.of(context).copyWith(
+                  trackHeight: 3,
+                  thumbShape: const RoundSliderThumbShape(
+                    enabledThumbRadius: 5,
                   ),
-                  value: position,
-                  max: max > 0 ? max : 1,
-                  label: playbackTime(position),
-                  semanticFormatterCallback: playbackTime,
-                  onChangeStart: track == null || max == 0 || _busy
-                      ? null
-                      : (_) {
-                          AppLog.instance.trace(
-                            "lib/pages/player_panel.dart::_PlayerPanelState.build.closure#1.seekSlider.closure#1",
-                          );
-                          _dragEpoch = epoch;
-                        },
-                  onChanged: track == null || max == 0 || _busy
-                      ? null
-                      : (value) {
-                          AppLog.instance.trace(
-                            "lib/pages/player_panel.dart::_PlayerPanelState.build.closure#1.seekSlider.closure#2",
-                          );
+                  overlayShape: const RoundSliderOverlayShape(
+                    overlayRadius: 18,
+                  ),
+                  inactiveTrackColor: colors.onSurface.withValues(alpha: 0.12),
+                ),
+                child: KeyedSubtree(
+                  key: ValueKey((player, epoch, dock)),
+                  child: Slider(
+                    key: dock ? const ValueKey('dockSeekSlider') : null,
+                    padding: EdgeInsets.symmetric(
+                      vertical: dock ? 12 : 22,
+                      horizontal: 5,
+                    ),
+                    value: position,
+                    max: max > 0 ? max : 1,
+                    label: playbackTime(position),
+                    semanticFormatterCallback: playbackTime,
+                    onChangeStart: track == null || max == 0 || _busy
+                        ? null
+                        : (_) {
+                            AppLog.instance.trace(
+                              'lib/pages/player_panel.dart::_PlayerPanelState.build.closure#1.seekSlider.buildSlider.closure#1',
+                            );
+                            _dragEpoch = epoch;
+                          },
+                    onChanged: track == null || max == 0 || _busy
+                        ? null
+                        : (value) {
+                            AppLog.instance.trace(
+                              'lib/pages/player_panel.dart::_PlayerPanelState.build.closure#1.seekSlider.buildSlider.closure#2',
+                            );
 
-                          if (_dragEpoch == epoch &&
-                              player.playbackEpoch == epoch) {
+                            if (_dragEpoch == epoch &&
+                                player.playbackEpoch == epoch) {
+                              setState(() {
+                                AppLog.instance.trace(
+                                  'lib/pages/player_panel.dart::_PlayerPanelState.build.closure#1.seekSlider.buildSlider.closure#2.closure#1',
+                                );
+                                _dragPosition = value;
+                              });
+                            }
+                          },
+                    onChangeEnd: track == null || max == 0 || _busy
+                        ? null
+                        : (value) async {
+                            AppLog.instance.trace(
+                              'lib/pages/player_panel.dart::_PlayerPanelState.build.closure#1.seekSlider.buildSlider.closure#3',
+                            );
+
+                            final selectedEpoch = _dragEpoch;
                             setState(() {
                               AppLog.instance.trace(
-                                "lib/pages/player_panel.dart::_PlayerPanelState.build.closure#1.seekSlider.closure#2.closure#1",
+                                'lib/pages/player_panel.dart::_PlayerPanelState.build.closure#1.seekSlider.buildSlider.closure#3.closure#1',
                               );
-                              _dragPosition = value;
+
+                              _dragPosition = null;
+                              _dragEpoch = null;
                             });
-                          }
-                        },
-                  onChangeEnd: track == null || max == 0 || _busy
-                      ? null
-                      : (value) async {
-                          AppLog.instance.trace(
-                            "lib/pages/player_panel.dart::_PlayerPanelState.build.closure#1.seekSlider.closure#3",
-                          );
-
-                          final selectedEpoch = _dragEpoch;
-                          setState(() {
-                            AppLog.instance.trace(
-                              "lib/pages/player_panel.dart::_PlayerPanelState.build.closure#1.seekSlider.closure#3.closure#1",
-                            );
-
-                            _dragPosition = null;
-                            _dragEpoch = null;
-                          });
-                          if (selectedEpoch != epoch ||
-                              player.playbackEpoch != epoch) {
-                            return;
-                          }
-                          await _act(() {
-                            AppLog.instance.trace(
-                              "lib/pages/player_panel.dart::_PlayerPanelState.build.closure#1.seekSlider.closure#3.closure#2",
-                            );
-                            return player.seek(value, expectedEpoch: epoch);
-                          });
-                        },
+                            if (selectedEpoch != epoch ||
+                                player.playbackEpoch != epoch) {
+                              return;
+                            }
+                            await _act(() {
+                              AppLog.instance.trace(
+                                'lib/pages/player_panel.dart::_PlayerPanelState.build.closure#1.seekSlider.buildSlider.closure#3.closure#2',
+                              );
+                              return player.seek(value, expectedEpoch: epoch);
+                            });
+                          },
+                  ),
                 ),
               ),
+            );
+            // A bounded-height Row makes Slider consume all remaining height.
+            // Constrain only the dock control, not its text or the full player.
+            return dock
+                ? SizedBox(height: kMinInteractiveDimension, child: slider)
+                : slider;
+          }
+
+          return _progressBuilder(buildSlider);
+        }
+
+        Widget linearProgress(BuildContext context) {
+          AppLog.instance.trace(
+            'lib/pages/player_panel.dart::_PlayerPanelState.build.closure#1.linearProgress',
+          );
+          return LinearProgressIndicator(
+            minHeight: 2,
+            value:
+                widget.miniWindow &&
+                    (player.loading || player.buffering || _busy || _cancelling)
+                ? null
+                : max > 0
+                ? playbackPosition() / max
+                : 0,
+            backgroundColor: colors.surfaceContainerHighest,
+          );
+        }
+
+        Widget dockTime(BuildContext context) {
+          AppLog.instance.trace(
+            'lib/pages/player_panel.dart::_PlayerPanelState.build.closure#1.dockTime',
+          );
+          return Text(
+            '${playbackTime(playbackPosition())} / ${playbackTime(max)}',
+            key: const ValueKey('dockPlaybackTime'),
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colors.onSurfaceVariant,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           );
-          // A bounded-height Row makes Slider consume all remaining height.
-          // Constrain only the dock control, not its text or the full player.
-          return dock
-              ? SizedBox(height: kMinInteractiveDimension, child: slider)
-              : slider;
         }
 
         if (!widget.expanded) {
           if (!widget.miniWindow) {
-            final timeStyle = theme.textTheme.bodySmall?.copyWith(
-              color: colors.onSurfaceVariant,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            );
             return Material(
               color: colors.surfaceContainerLow,
               child: LayoutBuilder(
@@ -2292,11 +2389,7 @@ class _PlayerPanelState extends State<PlayerPanel> {
                                   children: [
                                     Expanded(child: seekSlider(dock: true)),
                                     const SizedBox(width: 8),
-                                    Text(
-                                      '${playbackTime(position)} / ${playbackTime(max)}',
-                                      key: const ValueKey('dockPlaybackTime'),
-                                      style: timeStyle,
-                                    ),
+                                    _progressBuilder(dockTime),
                                   ],
                                 ),
                               ),
@@ -2337,12 +2430,7 @@ class _PlayerPanelState extends State<PlayerPanel> {
                             ],
                           ),
                         if (message != null) playerMessage(),
-                        if (!showProgress)
-                          LinearProgressIndicator(
-                            minHeight: 2,
-                            value: max > 0 ? position / max : 0,
-                            backgroundColor: colors.surfaceContainerHighest,
-                          ),
+                        if (!showProgress) _progressBuilder(linearProgress),
                       ],
                     ),
                   );
@@ -2410,28 +2498,12 @@ class _PlayerPanelState extends State<PlayerPanel> {
                     const SizedBox(width: 4),
                   ],
                 ),
-                LinearProgressIndicator(
-                  minHeight: 2,
-                  value:
-                      player.loading || player.buffering || _busy || _cancelling
-                      ? null
-                      : max > 0
-                      ? position / max
-                      : 0,
-                  backgroundColor: colors.surfaceContainerHighest,
-                ),
+                _progressBuilder(linearProgress),
               ],
             ),
           );
         }
 
-        final sleep = player.policy.sleepRequest;
-        final remaining = player.policy.remainingDuration;
-        final sleepLabel = sleep == null
-            ? '定时关闭'
-            : player.policy.sleepWaitingForEnd || remaining == null
-            ? '本集结束后${sleep.action.name == 'exit' ? '退出' : '暂停'}'
-            : playbackTime(remaining.inSeconds.toDouble());
         final creatorAlbum = _creatorAlbum?.id == track?.albumId
             ? _creatorAlbum
             : null;
@@ -2566,6 +2638,73 @@ class _PlayerPanelState extends State<PlayerPanel> {
           AppLog.instance.trace(
             'lib/pages/player_panel.dart::_PlayerPanelState.build.closure#1.actionControl',
           );
+          Widget sleepControl(BuildContext context) {
+            AppLog.instance.trace(
+              'lib/pages/player_panel.dart::_PlayerPanelState.build.closure#1.actionControl.sleepControl',
+            );
+            final sleep = player.policy.sleepRequest;
+            final remaining = player.policy.remainingDuration;
+            final sleepLabel = sleep == null
+                ? '定时关闭'
+                : player.policy.sleepWaitingForEnd || remaining == null
+                ? '本集结束后${sleep.action.name == 'exit' ? '退出' : '暂停'}'
+                : playbackTime(remaining.inSeconds.toDouble());
+            return MenuAnchor(
+              consumeOutsideTap: true,
+              menuChildren: [
+                if (sleep != null)
+                  Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Text(sleepLabel),
+                  ),
+                MenuItemButton(
+                  onPressed: () {
+                    AppLog.instance.trace(
+                      'lib/pages/player_panel.dart::_PlayerPanelState.build.closure#1.actionControl.sleepControl.closure#1',
+                    );
+                    unawaited(showSleepTimerDialog(context, _runtime));
+                  },
+                  leadingIcon: const AppIcon(Icons.timer_outlined),
+                  child: Text(sleep == null ? '开始定时' : '调整定时'),
+                ),
+                if (sleep != null)
+                  MenuItemButton(
+                    onPressed: () {
+                      AppLog.instance.trace(
+                        'lib/pages/player_panel.dart::_PlayerPanelState.build.closure#1.actionControl.sleepControl.closure#2',
+                      );
+                      player.cancelSleep();
+                      _runtime.changed();
+                    },
+                    leadingIcon: const AppIcon(Icons.timer_off_outlined),
+                    child: const Text('取消定时'),
+                  ),
+              ],
+              builder: (context, controller, _) {
+                AppLog.instance.trace(
+                  'lib/pages/player_panel.dart::_PlayerPanelState.build.closure#1.actionControl.sleepControl.closure#3',
+                );
+                return PlaybackActionButton(
+                  menuItem: menuItem,
+                  menuValue: menuItem
+                      ? (sleep == null ? '未开启' : sleepLabel)
+                      : null,
+                  label: '定时',
+                  tooltip: sleepLabel,
+                  icon: AppIcon(
+                    sleep == null ? Icons.timer_outlined : Icons.timer,
+                  ),
+                  onPressed: () {
+                    AppLog.instance.trace(
+                      'lib/pages/player_panel.dart::_PlayerPanelState.build.closure#1.actionControl.sleepControl.closure#3.closure#1',
+                    );
+                    controller.isOpen ? controller.close() : controller.open();
+                  },
+                );
+              },
+            );
+          }
+
           return switch (action) {
             PlayerShortcut.mode => PlaybackModeButton(
               runtime: _runtime,
@@ -2593,60 +2732,7 @@ class _PlayerPanelState extends State<PlayerPanel> {
               showLabel: true,
               onPressed: _skipSegments,
             ),
-            PlayerShortcut.sleep => MenuAnchor(
-              consumeOutsideTap: true,
-              menuChildren: [
-                if (sleep != null)
-                  Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Text(sleepLabel),
-                  ),
-                MenuItemButton(
-                  onPressed: () {
-                    AppLog.instance.trace(
-                      'lib/pages/player_panel.dart::_PlayerPanelState.build.closure#1.actionControl.closure#1',
-                    );
-                    unawaited(showSleepTimerDialog(context, _runtime));
-                  },
-                  leadingIcon: const AppIcon(Icons.timer_outlined),
-                  child: Text(sleep == null ? '开始定时' : '调整定时'),
-                ),
-                if (sleep != null)
-                  MenuItemButton(
-                    onPressed: () {
-                      AppLog.instance.trace(
-                        'lib/pages/player_panel.dart::_PlayerPanelState.build.closure#1.actionControl.closure#2',
-                      );
-                      player.cancelSleep();
-                      _runtime.changed();
-                    },
-                    leadingIcon: const AppIcon(Icons.timer_off_outlined),
-                    child: const Text('取消定时'),
-                  ),
-              ],
-              builder: (context, controller, _) {
-                AppLog.instance.trace(
-                  'lib/pages/player_panel.dart::_PlayerPanelState.build.closure#1.actionControl.closure#3',
-                );
-                return PlaybackActionButton(
-                  menuItem: menuItem,
-                  menuValue: menuItem
-                      ? (sleep == null ? '未开启' : sleepLabel)
-                      : null,
-                  label: '定时',
-                  tooltip: sleepLabel,
-                  icon: AppIcon(
-                    sleep == null ? Icons.timer_outlined : Icons.timer,
-                  ),
-                  onPressed: () {
-                    AppLog.instance.trace(
-                      'lib/pages/player_panel.dart::_PlayerPanelState.build.closure#1.actionControl.closure#3.closure#1',
-                    );
-                    controller.isOpen ? controller.close() : controller.open();
-                  },
-                );
-              },
-            ),
+            PlayerShortcut.sleep => _progressBuilder(sleepControl),
             PlayerShortcut.like => _likeControl(track, menuItem: menuItem),
             PlayerShortcut.favorite => _favoriteControl(
               track,
@@ -2658,12 +2744,12 @@ class _PlayerPanelState extends State<PlayerPanel> {
                   ? null
                   : () {
                       AppLog.instance.trace(
-                        'lib/pages/player_panel.dart::_PlayerPanelState.build.closure#1.actionControl.closure#4',
+                        'lib/pages/player_panel.dart::_PlayerPanelState.build.closure#1.actionControl.closure#1',
                       );
                       unawaited(
                         _act(() async {
                           AppLog.instance.trace(
-                            'lib/pages/player_panel.dart::_PlayerPanelState.build.closure#1.actionControl.closure#4.closure#1',
+                            'lib/pages/player_panel.dart::_PlayerPanelState.build.closure#1.actionControl.closure#1.closure#1',
                           );
                           final savedPosition = player.position;
                           await player.bookmark();
@@ -2745,24 +2831,31 @@ class _PlayerPanelState extends State<PlayerPanel> {
           for (final action in shortcuts) actionControl(action),
           moreControls,
         ];
-        final progress = Column(
-          children: [
-            seekSlider(),
-            DefaultTextStyle(
-              style: (theme.textTheme.bodySmall ?? const TextStyle()).copyWith(
-                color: colors.onSurfaceVariant,
-                fontFeatures: const [FontFeature.tabularFigures()],
+        Widget progress(BuildContext context) {
+          AppLog.instance.trace(
+            'lib/pages/player_panel.dart::_PlayerPanelState.build.closure#1.progress',
+          );
+          return Column(
+            children: [
+              seekSlider(),
+              DefaultTextStyle(
+                style: (theme.textTheme.bodySmall ?? const TextStyle())
+                    .copyWith(
+                      color: colors.onSurfaceVariant,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Flexible(child: Text(playbackTime(playbackPosition()))),
+                    Flexible(child: Text(playbackTime(max))),
+                  ],
+                ),
               ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Flexible(child: Text(playbackTime(position))),
-                  Flexible(child: Text(playbackTime(max))),
-                ],
-              ),
-            ),
-          ],
-        );
+            ],
+          );
+        }
+
         final controls = Wrap(
           key: const ValueKey('playerTransport'),
           alignment: WrapAlignment.center,
@@ -2909,7 +3002,7 @@ class _PlayerPanelState extends State<PlayerPanel> {
                                         ],
                                         controls,
                                         const SizedBox(height: 16),
-                                        progress,
+                                        _progressBuilder(progress),
                                         footer,
                                       ],
                                     ),
@@ -3079,7 +3172,10 @@ class _PlayerPageState extends State<_PlayerPage>
     );
     super.build(context);
     if (widget.visible) _retainedChild = widget.child;
-    return _retainedChild ?? widget.child;
+    return TickerMode(
+      enabled: widget.visible,
+      child: _retainedChild ?? widget.child,
+    );
   }
 }
 
@@ -3116,7 +3212,7 @@ class _PlayerExpandTargetState extends State<_PlayerExpandTarget> {
     AppLog.instance.trace(
       "lib/pages/player_panel.dart::_PlayerExpandTargetState.build",
     );
-    return ListenableBuilder(
+    return VisibleListenableBuilder(
       listenable: _states,
       builder: (context, _) {
         AppLog.instance.trace(

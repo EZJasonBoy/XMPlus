@@ -12,6 +12,7 @@ import '../common/widgets/app_header.dart';
 import '../common/widgets/content_paging.dart';
 import '../common/widgets/app_tab_button.dart';
 import '../common/widgets/logged_network_image.dart';
+import '../common/widgets/display_sized_image.dart';
 import '../models/xmly_models.dart';
 import '../services/app_log.dart';
 import '../services/app_runtime.dart';
@@ -1055,7 +1056,12 @@ class _AnchorPageState extends State<AnchorPage>
         child: uri == null
             ? fallback
             : Image(
-                image: LoggedNetworkImage(uri.toString()),
+                image: displaySizedImage(
+                  context,
+                  LoggedNetworkImage(uri.toString()),
+                  width: size,
+                  height: size,
+                ),
                 fit: BoxFit.cover,
                 excludeFromSemantics: true,
                 errorBuilder: (_, __, ___) {
@@ -1213,7 +1219,12 @@ class _AnchorPageState extends State<AnchorPage>
                       height: wide ? 180 : 120,
                       width: double.infinity,
                       child: Image(
-                        image: LoggedNetworkImage(background.toString()),
+                        image: displaySizedImage(
+                          context,
+                          LoggedNetworkImage(background.toString()),
+                          width: constraints.maxWidth,
+                          height: wide ? 180 : 120,
+                        ),
                         fit: BoxFit.cover,
                         excludeFromSemantics: true,
                         errorBuilder: (_, __, ___) {

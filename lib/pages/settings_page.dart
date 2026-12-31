@@ -25,6 +25,7 @@ import 'download_settings_page.dart';
 import 'developer_settings_page.dart';
 import 'media_settings_page.dart';
 import 'playback_settings_page.dart';
+import 'performance_settings_page.dart';
 import 'theme_color_editor.dart';
 import 'player_interface_settings.dart';
 import 'window_close_preferences.dart';
@@ -36,6 +37,7 @@ enum _SettingsSection {
   playback,
   discovery,
   appearance,
+  performance,
   backup,
   developer,
   about,
@@ -93,6 +95,11 @@ class _SettingsPageState extends State<SettingsPage> {
       section: _SettingsSection.appearance,
     ),
     (
+      title: '性能',
+      icon: Icons.speed_outlined,
+      section: _SettingsSection.performance,
+    ),
+    (
       title: '备份与恢复',
       icon: Icons.settings_backup_restore,
       section: _SettingsSection.backup,
@@ -133,6 +140,9 @@ class _SettingsPageState extends State<SettingsPage> {
       _SettingsSection.appearance => _AppearanceSettings(
         appearance: widget.appearance,
         runtime: widget.runtime,
+      ),
+      _SettingsSection.performance => PerformanceSettingsPage(
+        settings: widget.runtime.performance,
       ),
       _SettingsSection.developer => DeveloperSettingsPage(
         runtime: widget.runtime,

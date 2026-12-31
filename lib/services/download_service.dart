@@ -17,6 +17,7 @@ import 'media_processor.dart';
 import 'file_paths.dart';
 import 'http_log_operation.dart';
 import 'network_retry.dart';
+import 'performance_settings.dart';
 
 export '../models/download_task.dart';
 
@@ -271,6 +272,7 @@ class DownloadAlbumJob {
 class DownloadService {
   DownloadService({
     required this.storage,
+    required this.performance,
     required this.accounts,
     required this.ledger,
     required this.transfer,
@@ -284,6 +286,7 @@ class DownloadService {
   }
 
   final AppStorage storage;
+  final PerformanceSettings performance;
   final AccountService accounts;
   final UsageLedger ledger;
   final DownloadTransfer transfer;
@@ -2436,6 +2439,7 @@ class DownloadService {
     AppLog.instance.trace(
       "lib/services/download_service.dart::DownloadService.settingsChanged",
     );
+    if (_progressNotification != null) _notify();
     _pump();
   }
 
@@ -2445,13 +2449,9 @@ class DownloadService {
     );
 
     if (_closed || _suspended || !_loaded) return;
-    final parallelism = _option(
-      storage.state['settings'] as Map,
-      'parallelism',
-      3,
-      1,
-      6,
-    );
+    final parallelism = performance.enabled(PerformanceOption.serialTasks)
+        ? 1
+        : _option(storage.state['settings'] as Map, 'parallelism', 3, 1, 6);
     _pumpAlbums();
     final stoppedAlbumTasks = {
       for (final id in _stoppingAlbums.keys) ...?_albums[id]?.taskIds,
@@ -3531,12 +3531,19 @@ class DownloadService {
     AppLog.instance.trace(
       'lib/services/download_service.dart::DownloadService._notifyProgress',
     );
-    _progressNotification ??= Timer(const Duration(milliseconds: 200), () {
-      AppLog.instance.trace(
-        'lib/services/download_service.dart::DownloadService._notifyProgress.closure#1',
-      );
-      _notify();
-    });
+    _progressNotification ??= Timer(
+      Duration(
+        milliseconds: performance.enabled(PerformanceOption.reducedRefresh)
+            ? 1000
+            : 200,
+      ),
+      () {
+        AppLog.instance.trace(
+          'lib/services/download_service.dart::DownloadService._notifyProgress.closure#1',
+        );
+        _notify();
+      },
+    );
   }
 
   void _notify() {

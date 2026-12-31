@@ -9,6 +9,7 @@ import '../api/xmly_comments.dart';
 import '../models/xmly_models.dart';
 import '../common/widgets/app_scrollbar.dart';
 import '../common/widgets/logged_network_image.dart';
+import '../common/widgets/display_sized_image.dart';
 import '../services/app_log.dart';
 import '../services/app_runtime.dart';
 import 'comment_text.dart';
@@ -680,7 +681,12 @@ class _CommentContentState extends State<_CommentContent> {
               child: comment.avatarUrl == null
                   ? AppIcon(Icons.account_circle_outlined, size: avatarSize)
                   : Image(
-                      image: LoggedNetworkImage(comment.avatarUrl.toString()),
+                      image: displaySizedImage(
+                        context,
+                        LoggedNetworkImage(comment.avatarUrl.toString()),
+                        width: avatarSize,
+                        height: avatarSize,
+                      ),
                       fit: BoxFit.cover,
                       errorBuilder: (context, error, stack) {
                         AppLog.instance.trace(

@@ -11,6 +11,9 @@ import '../common/widgets/app_header.dart';
 import '../common/widgets/app_tab_button.dart';
 import '../common/widgets/content_cross_fade.dart';
 import '../common/widgets/logged_network_image.dart';
+import '../common/widgets/deferred_rebuild.dart';
+import '../common/widgets/performance_scope.dart';
+import '../services/performance_settings.dart';
 import '../models/download_task.dart';
 import '../models/xmly_models.dart';
 import '../services/app_log.dart';
@@ -80,7 +83,7 @@ class HomePage extends StatefulWidget {
   }
 }
 
-class _HomePageState extends State<HomePage> {
+class _HomePageState extends State<HomePage> with DeferredRebuild<HomePage> {
   Duration get _motionDuration {
     AppLog.instance.trace(
       "lib/pages/home_page.dart::_HomePageState._motionDuration.get",
@@ -344,26 +347,29 @@ class _HomePageState extends State<HomePage> {
         })
         .whereType<Uri>()
         .take(12);
-    await Future.wait([
-      for (final uri in covers)
-        precacheImage(
-          LoggedNetworkImage(uri.toString()),
-          context,
-          onError: (_, _) {
-            AppLog.instance.trace(
-              "lib/pages/home_page.dart::_HomePageState._fetchHome.closure#3",
-            );
-          },
-        ),
-    ]).timeout(
-      const Duration(milliseconds: 180),
-      onTimeout: () {
-        AppLog.instance.trace(
-          "lib/pages/home_page.dart::_HomePageState._fetchHome.closure#4",
-        );
-        return [];
-      },
-    );
+    if (!PerformanceScope.of(context)
+        .enabled(PerformanceOption.resizedImages)) {
+      await Future.wait([
+        for (final uri in covers)
+          precacheImage(
+            LoggedNetworkImage(uri.toString()),
+            context,
+            onError: (_, _) {
+              AppLog.instance.trace(
+                "lib/pages/home_page.dart::_HomePageState._fetchHome.closure#3",
+              );
+            },
+          ),
+      ]).timeout(
+        const Duration(milliseconds: 180),
+        onTimeout: () {
+          AppLog.instance.trace(
+            "lib/pages/home_page.dart::_HomePageState._fetchHome.closure#4",
+          );
+          return [];
+        },
+      );
+    }
     if (!_current(generation, identity)) return;
     setState(() {
       AppLog.instance.trace(
@@ -822,7 +828,8 @@ class _HomeContinueListening extends StatefulWidget {
   }
 }
 
-class _HomeContinueListeningState extends State<_HomeContinueListening> {
+class _HomeContinueListeningState extends State<_HomeContinueListening>
+    with DeferredRebuild<_HomeContinueListening> {
   Object? _library, _settings, _downloads;
   String? _accounts;
   int _generation = -1;
@@ -1027,7 +1034,7 @@ class _HomeContinueListeningState extends State<_HomeContinueListening> {
     AppLog.instance.trace(
       'lib/pages/home_page.dart::_HomeContinueListeningState.build',
     );
-    return ListenableBuilder(
+    return VisibleListenableBuilder(
       listenable: widget.runtime,
       builder: (context, _) {
         AppLog.instance.trace(

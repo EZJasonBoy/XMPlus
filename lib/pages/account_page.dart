@@ -11,6 +11,7 @@ import '../api/xmly_login.dart';
 import '../common/widgets/adaptive_text.dart';
 import '../common/widgets/confirmation_dialog.dart';
 import '../common/widgets/logged_network_image.dart';
+import '../common/widgets/display_sized_image.dart';
 import '../api/xmly_rewards.dart';
 import '../models/xmly_models.dart';
 import '../services/account_service.dart';
@@ -564,7 +565,12 @@ class _AccountPageState extends State<AccountPage> {
                               size: 40,
                             )
                           : Image(
-                              image: LoggedNetworkImage(avatar.toString()),
+                              image: displaySizedImage(
+                                context,
+                                LoggedNetworkImage(avatar.toString()),
+                                width: 40,
+                                height: 40,
+                              ),
                               fit: BoxFit.cover,
                               errorBuilder: (context, error, stack) {
                                 AppLog.instance.trace(

@@ -20,6 +20,7 @@ import 'download_service.dart';
 import 'media_pipeline.dart';
 import 'official_progress.dart';
 import 'playback_policy.dart';
+import 'performance_settings.dart';
 import 'usage_ledger.dart';
 
 export 'audio_driver.dart';
@@ -107,6 +108,7 @@ class PlayerService {
     required this.downloads,
     required this.pipeline,
     required this.anonymous,
+    required this.performance,
     AudioDriver? driver,
     this.prepareDownload,
     this.exitApplication,
@@ -210,6 +212,7 @@ class PlayerService {
   final DownloadService downloads;
   final MediaPipeline pipeline;
   final XmlyClient anonymous;
+  final PerformanceSettings performance;
   final AudioDriver _driver;
   final Future<DownloadBatch> Function(List<Track>, {String? accountIdentity})?
   prepareDownload;
@@ -220,6 +223,8 @@ class PlayerService {
   _PendingAudioObservation? _pendingObservation;
   final _changes = StreamController<void>.broadcast();
   final _progressChanges = StreamController<void>.broadcast();
+  (double, double, int?)? _lastProgressPresentation;
+  int? _progressNotifiedAt;
   late final OfficialProgress _official;
   late final StreamSubscription<AudioSnapshot> _driverEvents;
   late final StreamSubscription<void> _downloadEvents;
@@ -479,11 +484,33 @@ class PlayerService {
       "lib/services/player_service.dart::PlayerService._notify",
     );
 
+    final presentation = (
+      position,
+      duration,
+      policy.remainingDuration?.inSeconds,
+    );
     if (progressOnly) {
+      if (performance.enabled(PerformanceOption.localPlayerUpdates) &&
+          (!playing || _source == null) &&
+          presentation == _lastProgressPresentation) {
+        return;
+      }
+      final now = _clock().millisecondsSinceEpoch;
+      if (performance.enabled(PerformanceOption.reducedRefresh) &&
+          playing &&
+          !buffering &&
+          _progressNotifiedAt != null &&
+          now >= _progressNotifiedAt! &&
+          now - _progressNotifiedAt! < 1000) {
+        return;
+      }
+      _progressNotifiedAt = now;
       if (!_progressChanges.isClosed) _progressChanges.add(null);
     } else if (!_changes.isClosed) {
+      _progressNotifiedAt = null;
       _changes.add(null);
     }
+    _lastProgressPresentation = presentation;
   }
 
   void _setPlaying(bool value) {

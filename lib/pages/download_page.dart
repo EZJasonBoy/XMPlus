@@ -11,6 +11,7 @@ import '../common/widgets/app_scrollbar.dart';
 import '../common/widgets/app_expansion_chevron.dart';
 import '../common/widgets/app_header.dart';
 import '../common/widgets/adaptive_text.dart';
+import '../common/widgets/deferred_rebuild.dart';
 import '../services/app_runtime.dart';
 import '../services/app_log.dart';
 import '../services/account_service.dart';
@@ -465,7 +466,8 @@ class DownloadPage extends StatefulWidget {
   }
 }
 
-class _DownloadPageState extends State<DownloadPage> {
+class _DownloadPageState extends State<DownloadPage>
+    with DeferredRebuild<DownloadPage> {
   DownloadService get _service {
     AppLog.instance.trace(
       "lib/pages/download_page.dart::_DownloadPageState._service.get",
@@ -2891,7 +2893,7 @@ class _DownloadPageState extends State<DownloadPage> {
     AppLog.instance.trace(
       "lib/pages/download_page.dart::_DownloadPageState.build",
     );
-    return StreamBuilder<void>(
+    return VisibleStreamBuilder(
       stream: _autoDownloads.changes,
       builder: (context, _) {
         AppLog.instance.trace(

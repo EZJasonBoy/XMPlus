@@ -11,6 +11,7 @@ import '../api/xmly_history.dart';
 import '../common/widgets/adaptive_text.dart';
 import '../common/widgets/app_tab_button.dart';
 import '../common/widgets/confirmation_dialog.dart';
+import '../common/widgets/deferred_rebuild.dart';
 import '../models/xmly_models.dart';
 import '../services/app_log.dart';
 import '../services/app_runtime.dart';
@@ -235,7 +236,7 @@ class ListeningPage extends StatefulWidget {
 }
 
 class _ListeningPageState extends State<ListeningPage>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, DeferredRebuild<ListeningPage> {
   final _search = TextEditingController();
   late final TabController _tabs;
   int _selectedTab = 0;

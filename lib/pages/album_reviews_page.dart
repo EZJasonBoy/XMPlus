@@ -10,6 +10,7 @@ import '../common/widgets/app_header.dart';
 import '../common/widgets/content_paging.dart';
 import '../common/widgets/local_panel.dart';
 import '../common/widgets/logged_network_image.dart';
+import '../common/widgets/display_sized_image.dart';
 import '../models/xmly_models.dart' show XmlyException;
 import '../services/app_log.dart';
 import '../services/app_runtime.dart';
@@ -1108,8 +1109,11 @@ class _ReviewContentState extends State<_ReviewContent> {
                               color: muted,
                             )
                           : Image(
-                              image: LoggedNetworkImage(
-                                widget.avatarUrl.toString(),
+                              image: displaySizedImage(
+                                context,
+                                LoggedNetworkImage(widget.avatarUrl.toString()),
+                                width: avatarSize,
+                                height: avatarSize,
                               ),
                               fit: BoxFit.cover,
                               excludeFromSemantics: true,
@@ -1155,11 +1159,16 @@ class _ReviewContentState extends State<_ReviewContent> {
                           ),
                           for (final badge in widget.badges)
                             Image(
-                              image: LoggedNetworkImage(
-                                (theme.brightness == Brightness.dark
-                                        ? badge.darkIcon ?? badge.icon
-                                        : badge.icon)
-                                    .toString(),
+                              image: displaySizedImage(
+                                context,
+                                LoggedNetworkImage(
+                                  (theme.brightness == Brightness.dark
+                                          ? badge.darkIcon ?? badge.icon
+                                          : badge.icon)
+                                      .toString(),
+                                ),
+                                width: badgeHeight * badge.aspectRatio,
+                                height: badgeHeight,
                               ),
                               width: badgeHeight * badge.aspectRatio,
                               height: badgeHeight,

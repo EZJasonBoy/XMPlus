@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../common/widgets/app_icon.dart';
 import '../common/widgets/app_scrollbar.dart';
 import '../common/widgets/adaptive_text.dart';
+import '../common/widgets/deferred_rebuild.dart';
 import '../models/xmly_models.dart';
 import '../services/app_log.dart';
 import '../services/app_runtime.dart';
@@ -244,7 +245,7 @@ class _PlayerQueuePanelState extends State<PlayerQueuePanel> {
           AppLog.instance.trace(
             "lib/pages/player_queue_panel.dart::_PlayerQueuePanelState.build.closure#1",
           );
-          return ListenableBuilder(
+          return VisibleListenableBuilder(
             listenable: widget.runtime,
             builder: (context, _) {
               AppLog.instance.trace(

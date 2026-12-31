@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../common/widgets/app_icon.dart';
 import '../common/widgets/playback_action_button.dart';
+import '../common/widgets/deferred_rebuild.dart';
 import '../services/app_log.dart';
 import '../services/app_runtime.dart';
 
@@ -103,7 +104,7 @@ class _PlaybackModeButtonState extends State<PlaybackModeButton> {
       "lib/pages/playback_mode_control.dart::_PlaybackModeButtonState.build",
     );
 
-    return ListenableBuilder(
+    return VisibleListenableBuilder(
       listenable: widget.runtime,
       builder: (context, _) {
         AppLog.instance.trace(

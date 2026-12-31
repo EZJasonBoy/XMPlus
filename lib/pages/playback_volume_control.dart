@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../common/widgets/app_icon.dart';
 import '../common/widgets/playback_action_button.dart';
+import '../common/widgets/deferred_rebuild.dart';
 import '../services/app_runtime.dart';
 import '../services/app_log.dart';
 import '../storage/app_storage.dart';
@@ -121,7 +122,7 @@ class _PlaybackVolumeControlState extends State<PlaybackVolumeControl> {
     AppLog.instance.trace(
       "lib/pages/playback_volume_control.dart::_PlaybackVolumeControlState.build",
     );
-    return ListenableBuilder(
+    return VisibleListenableBuilder(
       listenable: widget.runtime,
       builder: (context, _) {
         AppLog.instance.trace(
@@ -278,10 +279,12 @@ class _PlaybackVolumeControlState extends State<PlaybackVolumeControl> {
                                 AppLog.instance.trace(
                                   "lib/pages/playback_volume_control.dart::_PlaybackVolumeControlState.build.closure#1.closure#6",
                                 );
-                                unawaited(_save(
-                                  value: _failedVolume,
-                                  muted: _failedMuted,
-                                ));
+                                unawaited(
+                                  _save(
+                                    value: _failedVolume,
+                                    muted: _failedMuted,
+                                  ),
+                                );
                               },
                               child: const Text('重试'),
                             ),

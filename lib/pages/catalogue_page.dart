@@ -14,6 +14,8 @@ import '../api/xmly_anchor.dart';
 import '../api/xmly_discovery.dart';
 import '../common/widgets/content_paging.dart';
 import '../common/widgets/logged_network_image.dart';
+import '../common/widgets/deferred_rebuild.dart';
+import '../common/widgets/display_sized_image.dart';
 import '../common/widgets/app_header.dart';
 import '../common/widgets/local_panel.dart';
 import '../models/xmly_models.dart';
@@ -265,7 +267,7 @@ class DiscoveryPage extends StatefulWidget {
 }
 
 class _DiscoveryPageState extends State<DiscoveryPage>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, DeferredRebuild<DiscoveryPage> {
   static const _kinds = ['all', 'album', 'track', 'user'];
   static const _labels = ['全部', '专辑', '声音', '主播'];
   final _query = TextEditingController();
@@ -1339,7 +1341,8 @@ class AlbumPageView extends StatefulWidget {
   }
 }
 
-class _AlbumPageViewState extends State<AlbumPageView> {
+class _AlbumPageViewState extends State<AlbumPageView>
+    with DeferredRebuild<AlbumPageView> {
   final _albumScroll = ScrollController();
   final _informationScroll = ScrollController();
   final _headerKey = GlobalKey();
@@ -1848,7 +1851,7 @@ class _AlbumPageViewState extends State<AlbumPageView> {
     AppLog.instance.trace(
       "lib/pages/catalogue_page.dart::_AlbumPageViewState._footer",
     );
-    return ListenableBuilder(
+    return VisibleListenableBuilder(
       listenable: _actionChanges,
       builder: (context, _) {
         AppLog.instance.trace(
@@ -3770,7 +3773,12 @@ class _AlbumPageViewState extends State<AlbumPageView> {
                   right: 0,
                   height: (constraints.maxWidth * .85).clamp(200.0, 468.0),
                   child: Image(
-                    image: LoggedNetworkImage(poster.toString()),
+                    image: displaySizedImage(
+                      context,
+                      LoggedNetworkImage(poster.toString()),
+                      width: constraints.maxWidth,
+                      height: (constraints.maxWidth * .85).clamp(200.0, 468.0),
+                    ),
                     fit: BoxFit.cover,
                     alignment: Alignment.topCenter,
                     excludeFromSemantics: true,
@@ -3975,7 +3983,7 @@ class _AlbumPageViewState extends State<AlbumPageView> {
         player.playbackIdentity != _client.identity) {
       return _programTile(track);
     }
-    return StreamBuilder<void>(
+    return VisibleStreamBuilder(
       stream: player.progressChanges,
       builder: (context, snapshot) {
         AppLog.instance.trace(
@@ -4619,7 +4627,12 @@ class _CoverImageState extends State<CoverImage> {
     final network = widget.uri == null
         ? const AppIcon(Icons.album_outlined)
         : Image(
-            image: LoggedNetworkImage(widget.uri.toString()),
+            image: displaySizedImage(
+              context,
+              LoggedNetworkImage(widget.uri.toString()),
+              width: widget.size,
+              height: widget.size,
+            ),
             fit: BoxFit.cover,
             frameBuilder: (_, child, frame, synchronous) {
               AppLog.instance.trace(
@@ -4646,8 +4659,13 @@ class _CoverImageState extends State<CoverImage> {
             child: ColoredBox(
               color: Theme.of(context).colorScheme.surfaceContainerHighest,
               child: localPath != null && localPath != _failedLocalPath
-                  ? Image.file(
-                      File(localPath),
+                  ? Image(
+                      image: displaySizedImage(
+                        context,
+                        FileImage(File(localPath)),
+                        width: widget.size,
+                        height: widget.size,
+                      ),
                       fit: BoxFit.cover,
                       errorBuilder: (_, error, stack) {
                         AppLog.instance.trace(
