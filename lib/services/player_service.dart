@@ -408,6 +408,16 @@ class PlayerService {
     }
   }
 
+  XmlyClient get manuscriptClient {
+    AppLog.instance.trace(
+      "lib/services/player_service.dart::PlayerService.manuscriptClient.get",
+    );
+    final identity = _source?.identity;
+    return identity == null || identity == 'anonymous'
+        ? currentClient
+        : accounts.clientFor(identity);
+  }
+
   XmlyClient _clientForIdentity(String? identity) {
     AppLog.instance.trace(
       "lib/services/player_service.dart::PlayerService._clientForIdentity",

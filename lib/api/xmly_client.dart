@@ -266,7 +266,7 @@ class XmlyClient {
           AppLog.instance.trace(
             'lib/api/xmly_client.dart::XmlyClient._manuscriptBody.closure#1',
           );
-          return request('GET', uri.origin, uri.path, account: false);
+          return request('GET', uri.origin, uri.path);
         },
         zoneValues: {
           _manuscriptRequestKey: (originalPath: initial.path, uri: uri),
@@ -613,8 +613,6 @@ class XmlyClient {
         throw const XmlyException('client_closed', '连接已关闭', definitive: true);
       method = method.toUpperCase();
       if (!_endpoint(method, origin, path) ||
-          (account && _manuscriptEndpoint(method, origin, path)) ||
-          (account && _manuscriptCdnEndpoint(method, origin, path)) ||
           (account && _publicAnchorTrackEndpoint(method, origin, path)) ||
           (account && origin == pcOrigin) ||
           (account &&
@@ -839,11 +837,11 @@ class XmlyClient {
     );
     final headers = <String, String>{
       'Accept': origin == collector ? '*/*' : 'application/json',
-      if (origin == collector || _albumOverviewEndpoint(method, origin, path))
-        'User-Agent': 'ting_3.4.10.3(Android,30)',
-      if (_manuscriptEndpoint(method, origin, path) ||
+      if (origin == collector ||
+          _albumOverviewEndpoint(method, origin, path) ||
+          _manuscriptEndpoint(method, origin, path) ||
           _manuscriptCdnEndpoint(method, origin, path))
-        'User-Agent': 'ting_9.4.74.3',
+        'User-Agent': 'ting_3.4.10.3(Android,30)',
       if (authenticated) 'Cookie': credentials!.cookie,
       if (authenticated && origin == searchOrigin) ...{
         'Origin': searchOrigin,
@@ -861,8 +859,7 @@ class XmlyClient {
         Zone.current[_manuscriptRequestKey]
             as ({String originalPath, Uri uri})?;
     final requestUrl =
-        !authenticated &&
-            manuscriptRequest != null &&
+        manuscriptRequest != null &&
             manuscriptRequest.uri.origin == origin &&
             manuscriptRequest.uri.path == path
         ? manuscriptRequest.uri.toString()
@@ -1952,7 +1949,7 @@ class XmlyClient {
   }
 
   /// Prefer timed AI text for playback highlighting, otherwise publisher text.
-  /// All manuscript metadata and CDN reads are isolated from account cookies.
+  /// Reuse this client's playback credentials for metadata and CDN reads.
   Future<Manuscript?> fetchManuscript(String trackId) async {
     AppLog.instance.trace(
       "lib/api/xmly_client.dart::XmlyClient.fetchManuscript",
@@ -1963,7 +1960,6 @@ class XmlyClient {
       'GET',
       mobile,
       '/mobile-playpage/playpage/tabs/v2/$number/ts-${DateTime.now().millisecondsSinceEpoch}',
-      account: false,
       query: {
         'device': 'android',
         'showDocTabs': 1,
@@ -2024,7 +2020,6 @@ class XmlyClient {
         'GET',
         mobile,
         '/mobile-track/richIntro',
-        account: false,
         query: {'trackId': number},
       );
       final content = original['richIntro'];

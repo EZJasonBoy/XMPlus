@@ -733,7 +733,7 @@ class _PlayerPanelState extends State<PlayerPanel> {
     );
 
     if (!mounted || !widget.expanded) return;
-    final client = _runtime.player.currentClient;
+    final client = _runtime.player.manuscriptClient;
     if (!identical(client, _manuscriptClient) ||
         client.cacheIdentity != _manuscriptKey ||
         _runtime.player.current?.id != _manuscriptTrackId) {
@@ -750,8 +750,8 @@ class _PlayerPanelState extends State<PlayerPanel> {
         "lib/pages/player_panel.dart::_PlayerPanelState._refreshManuscript.closure#1",
       );
 
-      final client = _runtime.player.currentClient,
-          key = _runtime.player.currentClient.cacheIdentity;
+      final client = _runtime.player.manuscriptClient;
+      final key = client.cacheIdentity;
       final trackId = _runtime.player.current?.id;
       if (!force &&
           widget.expanded &&
@@ -786,8 +786,8 @@ class _PlayerPanelState extends State<PlayerPanel> {
         return mounted &&
             widget.expanded &&
             request == _manuscriptRequest &&
-            identical(client, _runtime.player.currentClient) &&
-            key == _runtime.player.currentClient.cacheIdentity &&
+            identical(client, _runtime.player.manuscriptClient) &&
+            key == _runtime.player.manuscriptClient.cacheIdentity &&
             trackId == _runtime.player.current?.id;
       }
 
